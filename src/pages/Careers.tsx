@@ -449,7 +449,7 @@ function TechnicianDetail({
     const q = entrySearch.trim().toLowerCase();
     if (!q) return entries;
     return entries.filter((e: any) =>
-      [e.project_name, e.client, e.evaluation_category, e.specialty, e.service_field, e.participation_company, e.participation_position, e.duties, e.notes]
+      [e.project_name, e.client, e.evaluation_category, e.specialty, e.service_field, e.participation_company, e.participation_position, e.responsibility, e.duties, e.notes]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
@@ -636,6 +636,7 @@ function TechnicianDetail({
           가중치: r.weight,
           참여회사: e.participation_company || "",
           참여직위: e.participation_position || "",
+          책임정도: (e as any).responsibility || "",
           환산일수: r.convertedDays,
           민간: r.isPrivate ? "민간" : "",
           증명서순번: (e as any).pdf_order ?? "",
@@ -681,6 +682,7 @@ function TechnicianDetail({
           평가구분: it.row.evalGroup,
           참여회사: it.row.entry.participation_company || "",
           참여직위: it.row.entry.participation_position || "",
+          책임정도: (it.row.entry as any).responsibility || "",
           담당업무: it.row.entry.duties || "",
           참여시작일: formatIso(it.row.entry.period_start),
           참여종료일: it.row.entry.period_end_text || "",
@@ -734,7 +736,7 @@ function TechnicianDetail({
       return isNaN(n) ? null : n;
     };
     for (let r = 0; r < aoa.length; r += 3) {
-      const r0 = aoa[r], r1 = aoa[r + 1];
+      const r0 = aoa[r], r1 = aoa[r + 1], r2 = aoa[r + 2];
       // 한 건이라도 사업명/시작일이 비어있으면 skip
       const projectName = str(cell(r0, 3)); // D
       const startRaw = cell(r0, 1);          // B(row1)
@@ -760,6 +762,7 @@ function TechnicianDetail({
         duties: str(cell(r0, 9)),                  // J (담당업무)
         participation_company: company,
         participation_position: str(cell(r0, 10)) || str(cell(r1, 10)), // K
+        responsibility: str(cell(r2, 7)) || roleFromDuties(str(cell(r0, 9))) || null, // H(3행) 책임정도
       });
     }
     return inserts;
@@ -824,6 +827,7 @@ function TechnicianDetail({
         duties: (() => { const v = get(r, "평가종류", "담당업무"); return v ? String(v).trim() : null; })(),
         participation_company: hist?.company || null,
         participation_position: hist?.position || null,
+        responsibility: (() => { const v = get(r, "책임정도", "담당업무", "담당 업무"); return v ? String(v).trim() : null; })(),
       });
     }
     return inserts;
@@ -873,6 +877,7 @@ function TechnicianDetail({
           evaluation_category: r["평가구분"] ? String(r["평가구분"]) : null,
           participation_company: r["참여회사"] ? String(r["참여회사"]) : null,
           participation_position: r["참여직위"] ? String(r["참여직위"]) : null,
+          responsibility: r["책임정도"] ? String(r["책임정도"]) : (roleFromDuties(r["담당업무"]) || null),
         }));
       } else {
         inserts = parseGeonGiHyeop(sheet);
@@ -950,6 +955,7 @@ function TechnicianDetail({
         {pdfPath && (
           <>
             <Button variant="outline" size="sm" onClick={() => openPdf()}><FileText className="h-4 w-4 mr-1" />경력증명서 보기</Button>
+            <Button variant="outline" size="sm" onClick={reapplyPdf} disabled={pdfBusy}>순서 다시 맞추기</Button>
             <Button variant="ghost" size="sm" onClick={removePdf} className="text-destructive">PDF 삭제</Button>
           </>
         )}
@@ -962,8 +968,8 @@ function TechnicianDetail({
       </div>
       {pdfPath && (
         <div className="text-xs text-muted-foreground">
-          경력증명서 순서로 정렬됨 · 매칭 {entries.filter((e: any) => e.pdf_order != null).length}/{entries.length}건
-          {entries.some((e: any) => e.pdf_order == null) && " (매칭 안 된 사업은 맨 아래에 날짜순으로 표시)"}
+          경력증명서 순서로 정렬됨 · 증명서에서 찾음 {entries.filter((e: any) => e.pdf_page != null).length}/{entries.length}건
+          {entries.some((e: any) => e.pdf_page == null) && " (못 찾은 사업은 참여시작일 기준으로 사이에 끼워 표시, 쪽수는 비움)"}
         </div>
       )}
 
@@ -1112,6 +1118,7 @@ function MobileRecognitionList({
                 <DetailRow label="가중치">{r.weight.toFixed(1)}</DetailRow>
                 <DetailRow label="참여회사">{r.entry.participation_company || "-"}</DetailRow>
                 <DetailRow label="참여직위">{r.entry.participation_position || "-"}</DetailRow>
+                <DetailRow label="책임정도">{(r.entry as any).responsibility || "-"}</DetailRow>
                 {excludePrivate && (
                   <div className="flex items-center gap-2 pt-2">
                     <Checkbox
@@ -1203,6 +1210,7 @@ function RecognitionView({ entries, tech, excludePrivate, setPrivateOverride }: 
               <TableHead className="text-right">가중치</TableHead>
               <TableHead>참여회사</TableHead>
               <TableHead>참여직위</TableHead>
+              <TableHead>책임정도</TableHead>
               <TableHead className="text-right">환산일수</TableHead>
               <TableHead className="text-center">PDF쪽</TableHead>
               <TableHead>민간</TableHead>
@@ -1256,6 +1264,7 @@ function RecognitionView({ entries, tech, excludePrivate, setPrivateOverride }: 
                 <TableCell className="text-right">{r.weight.toFixed(1)}</TableCell>
                 <TableCell>{r.entry.participation_company}</TableCell>
                 <TableCell>{r.entry.participation_position}</TableCell>
+                <TableCell className="whitespace-nowrap">{(r.entry as any).responsibility}</TableCell>
                 <TableCell className="text-right font-medium">
                   <div>{r.convertedDays}</div>
                   {r.convertedDays === 0 && (() => {
@@ -1352,6 +1361,7 @@ function OverlapView({ entries, tech, excludePrivate }: { entries: CareerEntry[]
                     <TableHead className="text-right">환산일수</TableHead>
                     <TableHead>참여회사</TableHead>
                     <TableHead>참여직위</TableHead>
+                    <TableHead>책임정도</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1371,6 +1381,7 @@ function OverlapView({ entries, tech, excludePrivate }: { entries: CareerEntry[]
                       <TableCell className="text-right font-medium">{conv}</TableCell>
                       <TableCell>{it.row.entry.participation_company}</TableCell>
                       <TableCell>{it.row.entry.participation_position}</TableCell>
+                      <TableCell className="whitespace-nowrap">{(it.row.entry as any).responsibility}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
