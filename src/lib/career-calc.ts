@@ -145,6 +145,7 @@ export type CareerEntry = {
   evaluation_category?: string | null;
   participation_company?: string | null;
   participation_position?: string | null;
+  responsibility?: string | null; // 책임정도 (참여기술인·분야별책임기술인 등)
   period_start?: string | null;
   period_end_text?: string | null;
   recognized_days?: number | null;

@@ -20,6 +20,7 @@ import * as XLSX from "xlsx";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfjsWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { extractLines, matchRows, toDate as hlToDate } from "@/lib/career-highlight";
+import { parseCareerBlocks, placeEntries, roleFromDuties } from "@/lib/career-pdf-order";
 (pdfjsLib as any).GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
 import {
   CareerEntry, classifyEval, computeRecognition, daysToYearMonth,
@@ -448,7 +449,7 @@ function TechnicianDetail({
     const q = entrySearch.trim().toLowerCase();
     if (!q) return entries;
     return entries.filter((e: any) =>
-      [e.project_name, e.client, e.evaluation_category, e.specialty, e.service_field, e.participation_company, e.participation_position, e.duties, e.notes]
+      [e.project_name, e.client, e.evaluation_category, e.specialty, e.service_field, e.participation_company, e.participation_position, e.responsibility, e.duties, e.notes]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q))
     );
@@ -501,40 +502,32 @@ function TechnicianDetail({
   const [pdfBusy, setPdfBusy] = useState(false);
   useEffect(() => { setPdfPath((tech as any).career_pdf_path || null); }, [tech.id]);
 
-  /** PDF 본문에서 각 사업 위치를 찾아 순번·쪽수 저장 */
+  /** PDF 본문에서 각 사업 위치를 찾아 순번·쪽수·책임정도 저장 */
   const applyPdf = async (bytes: ArrayBuffer) => {
     const { data } = await supabase.from("career_entries").select("*").eq("technician_id", tech.id);
     const list = (data as any[]) || [];
     const lines = await extractLines(pdfjsLib, bytes);
+
+    // 1순위: 증명서 양식(건설기술인협회·환경영향평가협회)의 사업 칸을 순서대로 읽어 시작일+사업명으로 짝짓기
+    const blocks = parseCareerBlocks(lines);
+    if (blocks.length) {
+      const placed = placeEntries(list, blocks);
+      await Promise.all(list.map((e, i) => (supabase as any).from("career_entries").update({
+        pdf_order: placed[i].order,
+        pdf_page: placed[i].page,
+        ...(placed[i].role ? { responsibility: placed[i].role } : {}),
+      }).eq("id", e.id)));
+      return { matched: placed.filter((p) => p.matched).length, total: list.length };
+    }
+
+    // 예외: 양식을 알아보지 못한 PDF → 사업명 글자 위치로 대략 정렬
     const rows = list.map((e) => ({ project: e.project_name || "", start: hlToDate(e.period_start), end: hlToDate(e.period_end_text) }));
     const hits = matchRows(lines, rows);
     const pos = new Map<number, { page: number; y: number; tie?: number }>();
     hits.forEach((h) => { const b = h.boxes[0]; if (b) pos.set(h.row, { page: b.page, y: b.y }); });
-
-    // 2단계: 정확 매칭 실패 → 사업명 유사도(띄어쓰기·기호 무시)로 가장 비슷한 줄
-    const clean = (s: string) => String(s || "").replace(/[\s·ㆍ.,()\[\]{}\-_~'"“”‘’:;/\\&+㈜]/g, "");
-    const grams = (s: string) => { const r = new Set<string>(); for (let i = 0; i < s.length - 1; i++) r.add(s.slice(i, i + 2)); return r; };
-    const usedLines = new Set<string>([...pos.values()].map((p) => `${p.page}|${Math.round(p.y)}`));
-    const lineInfo = lines.map((l) => ({ l, t: clean(l.items.map((i: any) => i.str).join("")) }))
-      .filter((x) => x.t.length >= 4);
-    list.forEach((e, i) => {
-      if (pos.has(i)) return;
-      const t = clean(e.project_name || "");
-      if (t.length < 3) return;
-      const a = grams(t);
-      let best: { s: number; l: any } | null = null;
-      for (const { l, t: lt } of lineInfo) {
-        if (usedLines.has(`${l.page}|${Math.round(l.y)}`)) continue;
-        const b = grams(lt.length > t.length + 10 && lt.includes(t.slice(0, 4)) ? lt.slice(lt.indexOf(t.slice(0, 4)), lt.indexOf(t.slice(0, 4)) + t.length + 4) : lt);
-        let n = 0; a.forEach((g) => { if (b.has(g)) n++; });
-        const s = (2 * n) / (a.size + b.size || 1);
-        if (s >= 0.55 && (!best || s > best.s)) best = { s, l };
-      }
-      if (best) { pos.set(i, { page: best.l.page, y: best.l.y }); usedLines.add(`${best.l.page}|${Math.round(best.l.y)}`); }
-    });
-
-    // 3단계: 그래도 못 찾으면 참여시작일 기준 바로 앞 사업 위치 다음에 끼워넣기
     const byDate = list.map((e, i) => ({ i, d: e.period_start || "" })).sort((a, b) => a.d.localeCompare(b.d));
+    const matched = pos.size;
+    const exact = new Set(pos.keys());
     byDate.forEach(({ i }, k) => {
       if (pos.has(i)) return;
       let ref: { page: number; y: number } | undefined;
@@ -547,9 +540,26 @@ function TechnicianDetail({
     ordered.forEach(([ri], i) => orderOf.set(ri, i + 1));
     await Promise.all(list.map((e, i) => (supabase as any).from("career_entries").update({
       pdf_order: orderOf.get(i) ?? null,
-      pdf_page: pos.has(i) ? pos.get(i)!.page + 1 : null,
+      pdf_page: exact.has(i) ? pos.get(i)!.page + 1 : null,
     }).eq("id", e.id)));
-    return { matched: pos.size, total: list.length };
+    return { matched, total: list.length };
+  };
+
+  /** 이미 첨부된 PDF로 순서·쪽수·책임정도 다시 맞추기 */
+  const reapplyPdf = async () => {
+    if (!pdfPath) return;
+    setPdfBusy(true);
+    try {
+      const { data: blob, error } = await supabase.storage.from("career-pdfs").download(pdfPath);
+      if (error || !blob) throw error || new Error("PDF를 열 수 없습니다");
+      const r = await applyPdf(await blob.arrayBuffer());
+      toast.success(`순서 다시 맞춤 · ${r.matched}/${r.total}건 증명서에서 찾음`);
+      load();
+    } catch (err: any) {
+      toast.error("다시 맞추기 실패: " + (err?.message || err));
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   const handlePdfUpload = async (ev: React.ChangeEvent<HTMLInputElement>) => {
@@ -626,6 +636,7 @@ function TechnicianDetail({
           가중치: r.weight,
           참여회사: e.participation_company || "",
           참여직위: e.participation_position || "",
+          책임정도: (e as any).responsibility || "",
           환산일수: r.convertedDays,
           민간: r.isPrivate ? "민간" : "",
           증명서순번: (e as any).pdf_order ?? "",
@@ -671,6 +682,7 @@ function TechnicianDetail({
           평가구분: it.row.evalGroup,
           참여회사: it.row.entry.participation_company || "",
           참여직위: it.row.entry.participation_position || "",
+          책임정도: (it.row.entry as any).responsibility || "",
           담당업무: it.row.entry.duties || "",
           참여시작일: formatIso(it.row.entry.period_start),
           참여종료일: it.row.entry.period_end_text || "",
@@ -724,7 +736,7 @@ function TechnicianDetail({
       return isNaN(n) ? null : n;
     };
     for (let r = 0; r < aoa.length; r += 3) {
-      const r0 = aoa[r], r1 = aoa[r + 1];
+      const r0 = aoa[r], r1 = aoa[r + 1], r2 = aoa[r + 2];
       // 한 건이라도 사업명/시작일이 비어있으면 skip
       const projectName = str(cell(r0, 3)); // D
       const startRaw = cell(r0, 1);          // B(row1)
@@ -750,6 +762,7 @@ function TechnicianDetail({
         duties: str(cell(r0, 9)),                  // J (담당업무)
         participation_company: company,
         participation_position: str(cell(r0, 10)) || str(cell(r1, 10)), // K
+        responsibility: str(cell(r2, 7)) || roleFromDuties(str(cell(r0, 9))) || null, // H(3행) 책임정도
       });
     }
     return inserts;
@@ -814,6 +827,7 @@ function TechnicianDetail({
         duties: (() => { const v = get(r, "평가종류", "담당업무"); return v ? String(v).trim() : null; })(),
         participation_company: hist?.company || null,
         participation_position: hist?.position || null,
+        responsibility: (() => { const v = get(r, "책임정도", "담당업무", "담당 업무"); return v ? String(v).trim() : null; })(),
       });
     }
     return inserts;
@@ -863,6 +877,7 @@ function TechnicianDetail({
           evaluation_category: r["평가구분"] ? String(r["평가구분"]) : null,
           participation_company: r["참여회사"] ? String(r["참여회사"]) : null,
           participation_position: r["참여직위"] ? String(r["참여직위"]) : null,
+          responsibility: r["책임정도"] ? String(r["책임정도"]) : (roleFromDuties(r["담당업무"]) || null),
         }));
       } else {
         inserts = parseGeonGiHyeop(sheet);
@@ -940,6 +955,7 @@ function TechnicianDetail({
         {pdfPath && (
           <>
             <Button variant="outline" size="sm" onClick={() => openPdf()}><FileText className="h-4 w-4 mr-1" />경력증명서 보기</Button>
+            <Button variant="outline" size="sm" onClick={reapplyPdf} disabled={pdfBusy}>순서 다시 맞추기</Button>
             <Button variant="ghost" size="sm" onClick={removePdf} className="text-destructive">PDF 삭제</Button>
           </>
         )}
@@ -952,8 +968,8 @@ function TechnicianDetail({
       </div>
       {pdfPath && (
         <div className="text-xs text-muted-foreground">
-          경력증명서 순서로 정렬됨 · 매칭 {entries.filter((e: any) => e.pdf_order != null).length}/{entries.length}건
-          {entries.some((e: any) => e.pdf_order == null) && " (매칭 안 된 사업은 맨 아래에 날짜순으로 표시)"}
+          경력증명서 순서로 정렬됨 · 증명서에서 찾음 {entries.filter((e: any) => e.pdf_page != null).length}/{entries.length}건
+          {entries.some((e: any) => e.pdf_page == null) && " (못 찾은 사업은 참여시작일 기준으로 사이에 끼워 표시, 쪽수는 비움)"}
         </div>
       )}
 
@@ -1102,6 +1118,7 @@ function MobileRecognitionList({
                 <DetailRow label="가중치">{r.weight.toFixed(1)}</DetailRow>
                 <DetailRow label="참여회사">{r.entry.participation_company || "-"}</DetailRow>
                 <DetailRow label="참여직위">{r.entry.participation_position || "-"}</DetailRow>
+                <DetailRow label="책임정도">{(r.entry as any).responsibility || "-"}</DetailRow>
                 {excludePrivate && (
                   <div className="flex items-center gap-2 pt-2">
                     <Checkbox
@@ -1193,6 +1210,7 @@ function RecognitionView({ entries, tech, excludePrivate, setPrivateOverride }: 
               <TableHead className="text-right">가중치</TableHead>
               <TableHead>참여회사</TableHead>
               <TableHead>참여직위</TableHead>
+              <TableHead>책임정도</TableHead>
               <TableHead className="text-right">환산일수</TableHead>
               <TableHead className="text-center">PDF쪽</TableHead>
               <TableHead>민간</TableHead>
@@ -1246,6 +1264,7 @@ function RecognitionView({ entries, tech, excludePrivate, setPrivateOverride }: 
                 <TableCell className="text-right">{r.weight.toFixed(1)}</TableCell>
                 <TableCell>{r.entry.participation_company}</TableCell>
                 <TableCell>{r.entry.participation_position}</TableCell>
+                <TableCell className="whitespace-nowrap">{(r.entry as any).responsibility}</TableCell>
                 <TableCell className="text-right font-medium">
                   <div>{r.convertedDays}</div>
                   {r.convertedDays === 0 && (() => {
@@ -1342,6 +1361,7 @@ function OverlapView({ entries, tech, excludePrivate }: { entries: CareerEntry[]
                     <TableHead className="text-right">환산일수</TableHead>
                     <TableHead>참여회사</TableHead>
                     <TableHead>참여직위</TableHead>
+                    <TableHead>책임정도</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1361,6 +1381,7 @@ function OverlapView({ entries, tech, excludePrivate }: { entries: CareerEntry[]
                       <TableCell className="text-right font-medium">{conv}</TableCell>
                       <TableCell>{it.row.entry.participation_company}</TableCell>
                       <TableCell>{it.row.entry.participation_position}</TableCell>
+                      <TableCell className="whitespace-nowrap">{(it.row.entry as any).responsibility}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

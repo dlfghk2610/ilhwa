@@ -122,6 +122,7 @@ export type Database = {
           period_start: string | null
           project_name: string | null
           recognized_days: number | null
+          responsibility: string | null
           service_field: string | null
           specialty: string | null
           technician_id: string
@@ -144,6 +145,7 @@ export type Database = {
           period_start?: string | null
           project_name?: string | null
           recognized_days?: number | null
+          responsibility?: string | null
           service_field?: string | null
           specialty?: string | null
           technician_id: string
@@ -166,6 +168,7 @@ export type Database = {
           period_start?: string | null
           project_name?: string | null
           recognized_days?: number | null
+          responsibility?: string | null
           service_field?: string | null
           specialty?: string | null
           technician_id?: string
