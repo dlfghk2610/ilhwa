@@ -20,6 +20,7 @@ import * as XLSX from "xlsx";
 import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import pdfjsWorkerUrl from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?url";
 import { extractLines, matchRows, toDate as hlToDate } from "@/lib/career-highlight";
+import { parseCareerBlocks, placeEntries, roleFromDuties } from "@/lib/career-pdf-order";
 (pdfjsLib as any).GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
 import {
   CareerEntry, classifyEval, computeRecognition, daysToYearMonth,
