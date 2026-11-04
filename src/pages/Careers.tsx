@@ -501,40 +501,32 @@ function TechnicianDetail({
   const [pdfBusy, setPdfBusy] = useState(false);
   useEffect(() => { setPdfPath((tech as any).career_pdf_path || null); }, [tech.id]);
 
-  /** PDF 본문에서 각 사업 위치를 찾아 순번·쪽수 저장 */
+  /** PDF 본문에서 각 사업 위치를 찾아 순번·쪽수·책임정도 저장 */
   const applyPdf = async (bytes: ArrayBuffer) => {
     const { data } = await supabase.from("career_entries").select("*").eq("technician_id", tech.id);
     const list = (data as any[]) || [];
     const lines = await extractLines(pdfjsLib, bytes);
+
+    // 1순위: 증명서 양식(건설기술인협회·환경영향평가협회)의 사업 칸을 순서대로 읽어 시작일+사업명으로 짝짓기
+    const blocks = parseCareerBlocks(lines);
+    if (blocks.length) {
+      const placed = placeEntries(list, blocks);
+      await Promise.all(list.map((e, i) => (supabase as any).from("career_entries").update({
+        pdf_order: placed[i].order,
+        pdf_page: placed[i].page,
+        ...(placed[i].role ? { responsibility: placed[i].role } : {}),
+      }).eq("id", e.id)));
+      return { matched: placed.filter((p) => p.matched).length, total: list.length };
+    }
+
+    // 예외: 양식을 알아보지 못한 PDF → 사업명 글자 위치로 대략 정렬
     const rows = list.map((e) => ({ project: e.project_name || "", start: hlToDate(e.period_start), end: hlToDate(e.period_end_text) }));
     const hits = matchRows(lines, rows);
     const pos = new Map<number, { page: number; y: number; tie?: number }>();
     hits.forEach((h) => { const b = h.boxes[0]; if (b) pos.set(h.row, { page: b.page, y: b.y }); });
-
-    // 2단계: 정확 매칭 실패 → 사업명 유사도(띄어쓰기·기호 무시)로 가장 비슷한 줄
-    const clean = (s: string) => String(s || "").replace(/[\s·ㆍ.,()\[\]{}\-_~'"“”‘’:;/\\&+㈜]/g, "");
-    const grams = (s: string) => { const r = new Set<string>(); for (let i = 0; i < s.length - 1; i++) r.add(s.slice(i, i + 2)); return r; };
-    const usedLines = new Set<string>([...pos.values()].map((p) => `${p.page}|${Math.round(p.y)}`));
-    const lineInfo = lines.map((l) => ({ l, t: clean(l.items.map((i: any) => i.str).join("")) }))
-      .filter((x) => x.t.length >= 4);
-    list.forEach((e, i) => {
-      if (pos.has(i)) return;
-      const t = clean(e.project_name || "");
-      if (t.length < 3) return;
-      const a = grams(t);
-      let best: { s: number; l: any } | null = null;
-      for (const { l, t: lt } of lineInfo) {
-        if (usedLines.has(`${l.page}|${Math.round(l.y)}`)) continue;
-        const b = grams(lt.length > t.length + 10 && lt.includes(t.slice(0, 4)) ? lt.slice(lt.indexOf(t.slice(0, 4)), lt.indexOf(t.slice(0, 4)) + t.length + 4) : lt);
-        let n = 0; a.forEach((g) => { if (b.has(g)) n++; });
-        const s = (2 * n) / (a.size + b.size || 1);
-        if (s >= 0.55 && (!best || s > best.s)) best = { s, l };
-      }
-      if (best) { pos.set(i, { page: best.l.page, y: best.l.y }); usedLines.add(`${best.l.page}|${Math.round(best.l.y)}`); }
-    });
-
-    // 3단계: 그래도 못 찾으면 참여시작일 기준 바로 앞 사업 위치 다음에 끼워넣기
     const byDate = list.map((e, i) => ({ i, d: e.period_start || "" })).sort((a, b) => a.d.localeCompare(b.d));
+    const matched = pos.size;
+    const exact = new Set(pos.keys());
     byDate.forEach(({ i }, k) => {
       if (pos.has(i)) return;
       let ref: { page: number; y: number } | undefined;
@@ -547,9 +539,26 @@ function TechnicianDetail({
     ordered.forEach(([ri], i) => orderOf.set(ri, i + 1));
     await Promise.all(list.map((e, i) => (supabase as any).from("career_entries").update({
       pdf_order: orderOf.get(i) ?? null,
-      pdf_page: pos.has(i) ? pos.get(i)!.page + 1 : null,
+      pdf_page: exact.has(i) ? pos.get(i)!.page + 1 : null,
     }).eq("id", e.id)));
-    return { matched: pos.size, total: list.length };
+    return { matched, total: list.length };
+  };
+
+  /** 이미 첨부된 PDF로 순서·쪽수·책임정도 다시 맞추기 */
+  const reapplyPdf = async () => {
+    if (!pdfPath) return;
+    setPdfBusy(true);
+    try {
+      const { data: blob, error } = await supabase.storage.from("career-pdfs").download(pdfPath);
+      if (error || !blob) throw error || new Error("PDF를 열 수 없습니다");
+      const r = await applyPdf(await blob.arrayBuffer());
+      toast.success(`순서 다시 맞춤 · ${r.matched}/${r.total}건 증명서에서 찾음`);
+      load();
+    } catch (err: any) {
+      toast.error("다시 맞추기 실패: " + (err?.message || err));
+    } finally {
+      setPdfBusy(false);
+    }
   };
 
   const handlePdfUpload = async (ev: React.ChangeEvent<HTMLInputElement>) => {
