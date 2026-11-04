@@ -43,6 +43,13 @@
       "when": 1793157446444,
       "tag": "0005_overlap_technician_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1793751638290,
+      "tag": "0006_career_entries_responsibility",
+      "breakpoints": true
     }
   ]
 }

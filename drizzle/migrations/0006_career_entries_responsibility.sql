@@ -1,0 +1,2 @@
+ALTER TABLE public.career_entries ADD COLUMN IF NOT EXISTS responsibility text;
+COMMENT ON COLUMN public.career_entries.responsibility IS '책임정도 (예: 참여기술인, 분야별책임기술인, 사업책임기술인, 총괄) — 경력증명서 PDF 또는 엑셀에서 읽음';
