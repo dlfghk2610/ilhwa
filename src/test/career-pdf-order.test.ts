@@ -62,7 +62,7 @@ describe("경력증명서 순서 맞추기", () => {
     const blocks = parseCareerBlocks(lines);
     expect(blocks).toHaveLength(1);
     expect(blocks[0]).toMatchObject({ start: "1999.03.24", end: "1999.04.03", role: "총괄" });
-    expect(blocks[0].project).toContain("경부선경산~청도간선로개량사업");
+    expect(blocks[0].project).toContain("경부선 경산~청도간 선로개량사업");
   });
 
   it("증명서에서 못 찾은 사업은 참여시작일 순서대로 사이에 끼우고 쪽수는 비운다", () => {
