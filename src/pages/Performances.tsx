@@ -418,12 +418,16 @@ export default function Performances() {
         projectName: r.project_name,
         serviceOverview: r.service_overview ?? "",
         client: r.client ?? "",
-        contractAmount: r.contract_amount != null ? Number(r.contract_amount) / 1_000_000 : "",
-        shareAmount: r.share_amount != null ? Number(r.share_amount) / 1_000_000 : "",
+        contractAmount: r.contract_amount != null ? Number(r.contract_amount) : "",
+        shareAmount: r.share_amount != null ? Number(r.share_amount) : "",
         shareRate: r.share_rate ?? "",
         evaluationTypes: r.evaluation_types.join(", "),
         serviceTypes: r.service_types.join(", "),
         contractPeriod: cps[0] ? `${isoToDisplay(cps[0].start)} ~ ${isoToDisplay(cps[0].end)}` : "",
+        contractStart: cps[0] ? isoToDisplay(cps[0].start) : "",
+        contractEnd: cps[0] ? isoToDisplay(cps[0].end) : "",
+        participationStart: periods[0] ? isoToDisplay(periods[0].start) : "",
+        participationEnd: periods[0] ? isoToDisplay(periods[0].end) : "",
         contractDays: contractDays || "",
         participationPeriod: periods[0] ? `${isoToDisplay(periods[0].start)} ~ ${isoToDisplay(periods[0].end)}` : "",
         participationDays: part ? partDays : "",
@@ -444,6 +448,10 @@ export default function Performances() {
         return {
           contractPeriod: contractPeriod ? `${isoToDisplay(contractPeriod.start)} ~ ${isoToDisplay(contractPeriod.end)}` : "",
           participationPeriod: participationPeriod ? `${isoToDisplay(participationPeriod.start)} ~ ${isoToDisplay(participationPeriod.end)}` : "",
+          contractStart: contractPeriod ? isoToDisplay(contractPeriod.start) : "",
+          contractEnd: contractPeriod ? isoToDisplay(contractPeriod.end) : "",
+          participationStart: participationPeriod ? isoToDisplay(participationPeriod.start) : "",
+          participationEnd: participationPeriod ? isoToDisplay(participationPeriod.end) : "",
         };
       });
     });

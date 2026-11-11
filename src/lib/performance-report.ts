@@ -49,6 +49,35 @@ export const DEFAULT_REPORT_COLUMN_IDS = [
 
 const titleFor = (techName: string) => techName ? `PQ 기술자 실적 현황 - ${techName}` : "PQ 기술자 실적 현황";
 const fileFor = (techName: string, ext: string) => `${sanitizeFileName(techName ? `PQ 기술자 실적 - ${techName}` : "PQ 기술자 실적")}.${ext}`;
+export type AmountUnit = "won" | "thousand" | "million";
+export const AMOUNT_UNITS: Array<{ id: AmountUnit; label: string; divisor: number; format: string }> = [
+  { id: "won", label: "원", divisor: 1, format: "#,##0" },
+  { id: "thousand", label: "천원", divisor: 1_000, format: "#,##0" },
+  { id: "million", label: "백만원", divisor: 1_000_000, format: "#,##0.0" },
+];
+const AMOUNT_IDS = new Set(["contractAmount", "shareAmount"]);
+const SPLIT_PERIODS: Record<string, Array<{ id: string; label: string }>> = {
+  contractPeriod: [{ id: "contractStart", label: "착수일" }, { id: "contractEnd", label: "준공일" }],
+  participationPeriod: [{ id: "participationStart", label: "참여시작일" }, { id: "participationEnd", label: "참여종료일" }],
+};
+
+/** Apply amount unit (rows carry amounts in won) and optionally split period columns into start/end cells. */
+export function prepareReport(rows: PerformanceReportRow[], ids: string[], unit: AmountUnit, splitPeriods: boolean) {
+  const u = AMOUNT_UNITS.find((x) => x.id === unit) ?? AMOUNT_UNITS[2];
+  const columns: ReportColumn[] = [];
+  for (const c of selectedColumns(ids)) {
+    if (splitPeriods && SPLIT_PERIODS[c.id]) SPLIT_PERIODS[c.id].forEach((s) => columns.push({ ...c, id: s.id, label: s.label, width: 12 }));
+    else if (AMOUNT_IDS.has(c.id) || c.id === "shareRate") columns.push({ ...c, group: c.group.replace("(백만원)", `(${u.label})`), numberFormat: c.id === "shareRate" ? c.numberFormat : u.format });
+    else columns.push(c);
+  }
+  const out = rows.map((r) => {
+    const next: PerformanceReportRow = { ...r };
+    AMOUNT_IDS.forEach((id) => { if (typeof r[id] === "number") next[id] = (r[id] as number) / u.divisor; });
+    return next;
+  });
+  return { columns, rows: out };
+}
+
 const selectedColumns = (ids: string[]) => ids.map((id) => PERFORMANCE_REPORT_COLUMNS.find((c) => c.id === id)).filter((c): c is ReportColumn => Boolean(c));
 
 function mergeRuns(columns: ReportColumn[]) {
@@ -64,8 +93,8 @@ function mergeRuns(columns: ReportColumn[]) {
   return runs;
 }
 
-export async function exportPerformanceExcel(rows: PerformanceReportRow[], ids: string[], techName: string, orientation: ReportOrientation) {
-  const columns = selectedColumns(ids);
+export async function exportPerformanceExcel(rawRows: PerformanceReportRow[], ids: string[], techName: string, orientation: ReportOrientation, unit: AmountUnit = "million") {
+  const { columns, rows } = prepareReport(rawRows, ids, unit, true);
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "PQ 관리 시스템";
   workbook.created = new Date();
@@ -150,8 +179,8 @@ function drawCell(page: PDFPage, font: PDFFont, text: string, x: number, y: numb
   });
 }
 
-export async function exportPerformancePdf(rows: PerformanceReportRow[], ids: string[], techName: string, orientation: ReportOrientation) {
-  const columns = selectedColumns(ids);
+export async function exportPerformancePdf(rawRows: PerformanceReportRow[], ids: string[], techName: string, orientation: ReportOrientation, unit: AmountUnit = "million") {
+  const { columns, rows } = prepareReport(rawRows, ids, unit, false);
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const fontBytes = await fetch(notoSansKrUrl).then((r) => r.arrayBuffer());
@@ -192,7 +221,7 @@ export async function exportPerformancePdf(rows: PerformanceReportRow[], ids: st
     let x = margin;
     columns.forEach((c, index) => {
       const raw = source[c.id] ?? "";
-      const text = typeof raw === "number" ? (c.numberFormat?.includes("0.00") ? raw.toFixed(2) : raw.toLocaleString("ko-KR")) : String(raw);
+      const text = typeof raw === "number" ? (c.numberFormat?.includes("0.00") ? raw.toFixed(2) : raw.toLocaleString("ko-KR", { maximumFractionDigits: c.numberFormat?.includes(".0") ? 1 : 0 })) : String(raw);
       drawCell(page, font, text, x, y - rowHeight, widths[index], rowHeight, { size: 6.5, align: c.align, fill: rowIndex % 2 ? rgb(0.96, 0.97, 0.98) : undefined });
       x += widths[index];
     });
