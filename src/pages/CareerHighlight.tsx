@@ -54,13 +54,18 @@ export default function CareerHighlight() {
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
 
   const run = async () => {
-    if (!careerFile || !perfFile || !pdfFile) { toast.error("파일 3개를 모두 업로드하세요."); return; }
+    if (!pdfFile || (!careerFile && !perfFile)) { toast.error("경력증명서 PDF와 엑셀 1개 이상을 업로드하세요."); return; }
     setBusy(true);
     try {
-      const [cBuf, pBuf, bytes] = await Promise.all([careerFile.arrayBuffer(), perfFile.arrayBuffer(), pdfFile.arrayBuffer()]);
+      const [cBuf, pBuf, bytes] = await Promise.all([
+        careerFile ? careerFile.arrayBuffer() : Promise.resolve(null),
+        perfFile ? perfFile.arrayBuffer() : Promise.resolve(null),
+        pdfFile.arrayBuffer(),
+      ]);
       const lines = await extractLines(pdfjsLib, bytes);
       const person = detectName(lines);
-      const cw = readWorkbook(cBuf, person), pw = readWorkbook(pBuf, person);
+      const cw = cBuf ? readWorkbook(cBuf, person) : { rows: [], sheets: [] as string[] };
+      const pw = pBuf ? readWorkbook(pBuf, person) : { rows: [], sheets: [] as string[] };
       const cRows = cw.rows, pRows = pw.rows;
       const cHits = matchRows(lines, cRows);
       const pHits = matchRows(lines, pRows);
@@ -112,7 +117,7 @@ export default function CareerHighlight() {
           <CardHeader><CardTitle className="text-base">파일 업로드 및 색상 설정</CardTitle></CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-3">
             <div className="space-y-2">
-              <Label>① 경력 엑셀 (.xlsx, .xls)</Label>
+              <Label>① 경력 엑셀 (.xlsx, .xls) — 선택</Label>
               <Input type="file" accept=".xlsx,.xls" onChange={(e) => setCareerFile(e.target.files?.[0] || null)} />
               <div className="flex flex-wrap items-center gap-2 text-sm"><span>경력 색상</span>
                 <input type="color" value={careerColor} onChange={(e) => setCareerColor(e.target.value)} className="h-8 w-12 cursor-pointer rounded border" />
@@ -129,7 +134,7 @@ export default function CareerHighlight() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label>② 실적 엑셀 (.xlsx, .xls)</Label>
+              <Label>② 실적 엑셀 (.xlsx, .xls) — 선택</Label>
               <Input type="file" accept=".xlsx,.xls" onChange={(e) => setPerfFile(e.target.files?.[0] || null)} />
               <div className="flex flex-wrap items-center gap-2 text-sm"><span>실적 색상</span>
                 <input type="color" value={perfColor} onChange={(e) => setPerfColor(e.target.value)} className="h-8 w-12 cursor-pointer rounded border" />
@@ -156,13 +161,13 @@ export default function CareerHighlight() {
               <Button variant="outline" onClick={download} disabled={!url}><Download className="h-4 w-4" /> PDF 다운로드</Button>
               {stat && (
                 <span className="text-sm text-muted-foreground">
-                  {stat.person && <>기술자: <b className="text-foreground">{stat.person}</b> (시트: {stat.cs.join(", ")} / {stat.ps.join(", ")}) · </>}
+                  {stat.person && <>기술자: <b className="text-foreground">{stat.person}</b>{(stat.cs.length || stat.ps.length) > 0 && <> (시트: {stat.cs.join(", ") || "-"} / {stat.ps.join(", ") || "-"})</>} · </>}
                   엑셀 인식: 경력 {stat.cr}건 · 실적 {stat.pr}건 → 표시: 경력 {stat.c}곳 · 실적 {stat.p}곳 · 중복(반반) {stat.both}곳
                 </span>
               )}
             </div>
             <p className="md:col-span-3 text-xs text-muted-foreground">
-              사업명(띄어쓰기만 무시, 글자는 정확히 일치)과 착수일을 기준으로 찾되, 형광펜은 사업명 글자에만 칠합니다. 경력·실적에 모두 있는 사업은 사업명의 위쪽 절반은 경력 색, 아래쪽 절반은 실적 색으로 칠해집니다. 저장된 색상은 클릭으로 골라 쓰고 우클릭으로 삭제할 수 있습니다.
+              경력·실적 엑셀은 둘 중 하나만 올려도 실행됩니다. 사업명(띄어쓰기만 무시, 글자는 정확히 일치)과 착수일을 기준으로 찾되, 형광펜은 사업명 글자에만 칠합니다. 경력·실적에 모두 있는 사업은 사업명의 위쪽 절반은 경력 색, 아래쪽 절반은 실적 색으로 칠해집니다. 저장된 색상은 클릭으로 골라 쓰고 우클릭으로 삭제할 수 있습니다.
             </p>
           </CardContent>
         </Card>
