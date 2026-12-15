@@ -881,6 +881,11 @@ export type Database = {
           end_date_change_pdf_path: string | null
           end_date_new: string | null
           end_date_text: string | null
+          financial_pdf_order: number | null
+          financial_pdf_path: string | null
+          guarantee_end_date: string | null
+          guarantee_issue_date: string | null
+          guarantee_start_date: string | null
           id: string
           is_lh: boolean
           lh_main_contract_amount: number | null
@@ -923,6 +928,11 @@ export type Database = {
           end_date_change_pdf_path?: string | null
           end_date_new?: string | null
           end_date_text?: string | null
+          financial_pdf_order?: number | null
+          financial_pdf_path?: string | null
+          guarantee_end_date?: string | null
+          guarantee_issue_date?: string | null
+          guarantee_start_date?: string | null
           id?: string
           is_lh?: boolean
           lh_main_contract_amount?: number | null
@@ -964,6 +974,11 @@ export type Database = {
           end_date_change_pdf_path?: string | null
           end_date_new?: string | null
           end_date_text?: string | null
+          financial_pdf_order?: number | null
+          financial_pdf_path?: string | null
+          guarantee_end_date?: string | null
+          guarantee_issue_date?: string | null
+          guarantee_start_date?: string | null
           id?: string
           is_lh?: boolean
           lh_main_contract_amount?: number | null
@@ -1108,6 +1123,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      apply_overlap_financial_certificate: {
+        Args: { entries: Json; pdf_path: string }
+        Returns: number
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]

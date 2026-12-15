@@ -1,3 +1,5 @@
+import { FinancialCertificateUpload } from "@/components/FinancialCertificateUpload";
+import { compareFinancialOrder, financialExcelFields } from "@/lib/financial-certificate";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { blankTechDoc, cleanTechDocs, normalizeTechDocs, orderProjectPdfPaths, techDocPathsFor, type TechDoc } from "@/lib/overlap-tech-docs";
 import { AppLayout } from "@/components/AppLayout";
@@ -50,6 +52,11 @@ type Suspension = {
 
 type OverlapRow = {
   id: string;
+  financial_pdf_order?: number | null;
+  guarantee_start_date?: string | null;
+  guarantee_end_date?: string | null;
+  guarantee_issue_date?: string | null;
+  financial_pdf_path?: string | null;
   project_name: string;
   client: string | null;
   contract_amount: number | null;
@@ -159,7 +166,7 @@ const emptyForm = (): Omit<OverlapRow, "id"> => ({
   lh_mgmt_contract_amount: null, lh_mgmt_end_date: "", lh_mgmt_end_text: null,
 });
 
-export default function Overlaps() {
+export default function Overlaps({ financial = false }: { financial?: boolean }) {
   const { user } = useAuth();
   const [rows, setRows] = useState<OverlapRow[]>([]);
   const [technicians, setTechnicians] = useState<{ id: string; name: string; specialty: string | null; status: string; selected_association: string }[]>([]);
@@ -496,11 +503,12 @@ export default function Overlaps() {
       activeParticipants.some((p) => (p.name || "") === selectedTech);
     return matchSearch && matchTech;
   }).sort((a, b) => {
+    if (financial) return compareFinancialOrder(a, b);
     // 착수일자 오름차순 정렬 (없는 건 뒤로)
     const sa = a.start_date || "9999-99-99";
     const sb = b.start_date || "9999-99-99";
     return sa.localeCompare(sb);
-  }), [rows, search, selectedTech, announcementDate, sheet]);
+  }), [rows, search, selectedTech, announcementDate, sheet, financial]);
 
 
   // 공고일 기준 준공일 경과 여부 (과업중지/협의완료/텍스트형 준공일은 경고 제외)
@@ -859,8 +867,8 @@ export default function Overlaps() {
   };
 
   const sortedForExport = useMemo(() => {
-    return [...filtered].sort((a, b) => (a.start_date || "").localeCompare(b.start_date || ""));
-  }, [filtered]);
+    return financial ? [...filtered] : [...filtered].sort((a, b) => (a.start_date || "").localeCompare(b.start_date || ""));
+  }, [filtered, financial]);
 
   const sortedForPdf = useMemo(
     () => sortedForExport.filter((r) => !pdfExcludedIds.has(r.id)),
@@ -968,6 +976,7 @@ export default function Overlaps() {
       return {
         연번: i + 1,
         사업명: r.project_name,
+        ...(financial ? financialExcelFields(r) : {}),
         발주처: r.client || "",
         계약금액: eContract ?? "",
         착수일: r.start_date || "",
@@ -986,13 +995,13 @@ export default function Overlaps() {
       };
     });
     const tech = selectedTech !== "__all__" ? `_${selectedTech}` : "";
-    exportToExcel(data, `업무중첩도${tech}`);
+    exportToExcel(data, `${financial ? "금융거래확인원" : "업무중첩도"}${tech}`);
   };
 
 
 
   return (
-    <AppLayout title="PQ 기술자별 업무중첩도 관리">
+    <AppLayout title={financial ? "금융거래확인원" : "PQ 기술자별 업무중첩도 관리"}>
       <Tabs defaultValue="projects" className="space-y-4">
         <TabsList>
           <TabsTrigger value="projects">사업명 입력</TabsTrigger>
@@ -1070,9 +1079,11 @@ export default function Overlaps() {
             <Button size="sm" onClick={openCreate}><Plus className="mr-1 h-4 w-4" />등록</Button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
+            {financial && <FinancialCertificateUpload rows={rows} onSaved={load} />}
+            {financial && rows.some(r => r.financial_pdf_path) && <Button size="sm" variant="outline" onClick={async () => { const path = rows.find(r => r.financial_pdf_path)?.financial_pdf_path; if (!path) return; const { data, error } = await supabase.storage.from("overlap-documents").download(path); if (error || !data) { toast.error("다운로드 실패"); return; } const url = URL.createObjectURL(data); const a = document.createElement("a"); a.href = url; a.download = "금융거래확인원.pdf"; a.click(); URL.revokeObjectURL(url); }}><Download className="mr-1 h-4 w-4" />첨부 PDF</Button>}
             <div className="flex items-center gap-2 mr-2">
               <Checkbox id="printseq" checked={printSeq} onCheckedChange={(v) => setPrintSeq(!!v)} />
-              <Label htmlFor="printseq" className="text-sm cursor-pointer whitespace-nowrap">PDF 병합시 연번 표시(착수일 오름차순, 첫장 좌측상단)</Label>
+              <Label htmlFor="printseq" className="text-sm cursor-pointer whitespace-nowrap">{financial ? "PDF 병합시 연번 표시(PDF 사업순서)" : "PDF 병합시 연번 표시(착수일 오름차순, 첫장 좌측상단)"}</Label>
             </div>
             <Button size="sm" variant="outline" onClick={exportOverlapExcel}>
               <FileDown className="h-4 w-4 mr-1" />엑셀 추출
@@ -1136,7 +1147,9 @@ export default function Overlaps() {
                   <TableHead className="w-[32px]">
                     <Checkbox checked={allPdfChecked} onCheckedChange={() => toggleAllPdf()} aria-label="전체 선택" />
                   </TableHead>
+                  {financial && <TableHead className="w-[36px]">순서</TableHead>}
                   <TableHead className="w-[120px] lg:w-[150px] xl:w-[180px]">사업명</TableHead>
+                  {financial && <TableHead className="min-w-[150px]">계약보증일<br/><span className="text-muted-foreground font-normal">시작일 ~ 종료일 / 발급일</span></TableHead>}
                   <TableHead className="w-[80px] lg:w-[100px] xl:w-[120px]">발주처</TableHead>
                   <TableHead className="text-right w-[70px] lg:w-[80px]">계약금액</TableHead>
                   <TableHead className="w-[72px]">착수일</TableHead>
@@ -1152,11 +1165,11 @@ export default function Overlaps() {
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <TableRow><TableCell colSpan={13} className="text-center py-12"><Loader2 className="h-5 w-5 animate-spin inline text-primary" /></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={financial ? 15 : 13} className="text-center py-12"><Loader2 className="h-5 w-5 animate-spin inline text-primary" /></TableCell></TableRow>
                 ) : filtered.length === 0 ? (
-                  <TableRow><TableCell colSpan={13} className="text-center py-12 text-muted-foreground">데이터가 없습니다.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={financial ? 15 : 13} className="text-center py-12 text-muted-foreground">데이터가 없습니다.</TableCell></TableRow>
 
-                ) : filtered.map((r) => {
+                ) : filtered.map((r, rowIndex) => {
                   const info = remainInfo(r);
                   const o = overlapAmount(r);
                   const remainText = info.agreed || info.suspendedLong ? "-" : (info.days === null ? "-" : info.days.toLocaleString() + "일");
@@ -1173,7 +1186,9 @@ export default function Overlaps() {
                     <TableCell className="align-top" onClick={(e) => e.stopPropagation()}>
                       <Checkbox checked={!pdfExcludedIds.has(r.id)} onCheckedChange={() => togglePdfInclude(r.id)} aria-label="PDF 병합 포함" />
                     </TableCell>
-                    <TableCell className="font-medium break-words whitespace-normal align-top"><span className="line-clamp-3">{r.project_name}</span></TableCell>
+                    {financial && <TableCell className="align-top">{rowIndex + 1}</TableCell>}
+                    <TableCell className="font-medium break-words whitespace-normal align-top"><span className="line-clamp-3">{r.project_name}</span>{financial && r.financial_pdf_order == null && <span className="text-muted-foreground text-[10px]">PDF 미등록</span>}</TableCell>
+                    {financial && <TableCell className="align-top whitespace-nowrap">{r.guarantee_start_date ? <><div>{fmtDateCell(r.guarantee_start_date)} ~</div><div>{fmtDateCell(r.guarantee_end_date)}</div><div className="text-muted-foreground">발급 {fmtDateCell(r.guarantee_issue_date)}</div></> : "-"}</TableCell>}
                     <TableCell className="break-words whitespace-normal align-top"><span className="line-clamp-3">{r.client || "-"}</span></TableCell>
                     <TableCell className="text-right align-top">
                       <span className="break-all">{fmtContract(eContract)}</span>
@@ -1213,7 +1228,7 @@ export default function Overlaps() {
             <div className="text-center py-8"><Loader2 className="h-5 w-5 animate-spin inline text-primary" /></div>
           ) : filtered.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground text-sm">데이터가 없습니다.</div>
-          ) : filtered.map((r) => {
+          ) : filtered.map((r, rowIndex) => {
             const info = remainInfo(r);
             const o = overlapAmount(r);
             const remainText = info.agreed || info.suspendedLong ? "-" : (info.days === null ? "-" : info.days.toLocaleString() + "일");
@@ -1232,7 +1247,8 @@ export default function Overlaps() {
                 <button type="button" onClick={() => toggleExpand(r.id)} className="w-full flex items-start gap-2 p-3 text-left">
                   {isOpen ? <ChevronDown className="h-4 w-4 mt-0.5 shrink-0" /> : <ChevronRight className="h-4 w-4 mt-0.5 shrink-0" />}
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium break-words">{r.project_name}</div>
+                    <div className="font-medium break-words">{financial && `${rowIndex + 1}. `}{r.project_name}</div>
+                    {financial && <div className="mt-1 text-xs text-muted-foreground">계약보증일 {r.guarantee_start_date ? `${fmtDateCell(r.guarantee_start_date)} ~ ${fmtDateCell(r.guarantee_end_date)}` : "- (PDF 미등록)"}<br/>발급일 {fmtDateCell(r.guarantee_issue_date)}</div>}
                     <div className="mt-1 text-xs">
                       <span className="text-muted-foreground">중복금액 </span>
                       <span className="font-semibold text-primary">{overlapText}</span>

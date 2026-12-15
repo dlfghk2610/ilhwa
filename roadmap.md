@@ -6,3 +6,6 @@
 - [x] Extend image edge colors into exposed background space and verify movement and zoom.- [x] Admin can create test/temporary accounts with expiry; expired accounts blocked and auto-removed.
 
 - [x] Career certificate order/page accuracy + 책임정도 column (table, Excel import/export).
+
+- [ ] 금융거래확인원 하위메뉴, PDF 순서·계약보증일 저장 및 화면/엑셀 반영.
+- [ ] 첨부 PDF 파싱 테스트와 실제 업로드·엑셀 확인.

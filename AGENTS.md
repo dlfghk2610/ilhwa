@@ -11,3 +11,5 @@
 - Keep bid notice links parsed from notes and user-added links (bid_participations.custom_links) in the shared bid-links module and show them only as buttons in the bid detail dialog, so imported and manual links behave the same.
 - Keep per-technician overlap documents (technician_overlaps.technician_documents) in the shared overlap-tech-docs module, merging only the selected technician's files right before the participant list, so registration and PDF merge order stay consistent.
 - Order career entries by certificate PDF through the shared career-pdf-order module (form-aware block parsing for 건설기술인협회/환경영향평가협회, matched by start date + name similarity, unmatched entries inserted by date without a page) and store 책임정도 in career_entries.responsibility, so order, page and role stay consistent across upload, re-match and export.
+
+- Keep financial-certificate management in Overlaps with a financial prop; parse/match in the shared financial-certificate module and persist metadata atomically through an invoker RPC so original overlap behavior and ownership remain unchanged.
