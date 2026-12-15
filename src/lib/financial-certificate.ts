@@ -11,9 +11,9 @@ export function parseFinancialCertificate(lines: PdfLine[]): Guarantee[] {
     const ls = lines.filter(l => l.page === page).sort((a, b) => b.y - a.y);
     const header = ls.flatMap(l => l.items).find(i => norm(i.str) === "용역명");
     if (!header) continue;
-    // 용역명 머리글은 칸 가운데 있으므로, 보증기간 칸 오른쪽 끝과의 중간을 경계로 삼는다.
+    // 가운데 정렬된 머리글이 아닌 보증기간 칸의 오른쪽을 경계로 삼는다.
     const period = ls.flatMap(l => l.items).find(i => norm(i.str) === "보증기간");
-    const boundary = period ? (period.x + period.w + header.x) / 2 : header.x - 100;
+    const boundary = period ? period.x + period.w + 25 : header.x - 100;
     const starts = ls.map((l, i) => l.items.some(t => /^\d{16,20}$/.test(t.str.replace(/\s/g, ""))) ? i : -1).filter(i => i >= 0);
     starts.forEach((at, idx) => {
       const block = ls.slice(at, starts[idx + 1] ?? ls.length);
