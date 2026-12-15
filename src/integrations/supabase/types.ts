@@ -35,15 +35,16 @@ export type Database = {
           notify_hours_before: number
           notify_phone: string | null
           opening_at: string | null
-          participants: Json
+          participants: NonNullable<Json>
           participation_type: string | null
           pq_due_date: string | null
           project_name: string
           service_types: string[]
-          share_rates: Json
+          share_rates: NonNullable<Json>
           status: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           agreement_approval_date?: string | null
           announcement_date?: string | null
@@ -64,12 +65,12 @@ export type Database = {
           notify_hours_before?: number
           notify_phone?: string | null
           opening_at?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           participation_type?: string | null
           pq_due_date?: string | null
           project_name: string
           service_types?: string[]
-          share_rates?: Json
+          share_rates?: NonNullable<Json>
           status?: string | null
           updated_at?: string
         }
@@ -93,12 +94,12 @@ export type Database = {
           notify_hours_before?: number
           notify_phone?: string | null
           opening_at?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           participation_type?: string | null
           pq_due_date?: string | null
           project_name?: string
           service_types?: string[]
-          share_rates?: Json
+          share_rates?: NonNullable<Json>
           status?: string | null
           updated_at?: string
         }
@@ -128,6 +129,7 @@ export type Database = {
           technician_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           client?: string | null
           created_at?: string
@@ -194,7 +196,7 @@ export type Database = {
           contract_amount: number | null
           contract_date: string | null
           contract_end_date: string | null
-          contract_periods: Json
+          contract_periods: NonNullable<Json>
           contract_start_date: string | null
           created_at: string
           created_by: string
@@ -209,9 +211,9 @@ export type Database = {
           is_under_90days: boolean
           notes: string | null
           participant_file_path: string | null
-          participants: Json
+          participants: NonNullable<Json>
           participation_rate: number | null
-          phases: Json
+          phases: NonNullable<Json>
           project_name: string
           service_overview: string | null
           service_types: string[]
@@ -219,6 +221,7 @@ export type Database = {
           share_rate: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           announcement_date?: string | null
           cert_pdf_path?: string | null
@@ -228,7 +231,7 @@ export type Database = {
           contract_amount?: number | null
           contract_date?: string | null
           contract_end_date?: string | null
-          contract_periods?: Json
+          contract_periods?: NonNullable<Json>
           contract_start_date?: string | null
           created_at?: string
           created_by: string
@@ -243,9 +246,9 @@ export type Database = {
           is_under_90days?: boolean
           notes?: string | null
           participant_file_path?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           participation_rate?: number | null
-          phases?: Json
+          phases?: NonNullable<Json>
           project_name: string
           service_overview?: string | null
           service_types?: string[]
@@ -262,7 +265,7 @@ export type Database = {
           contract_amount?: number | null
           contract_date?: string | null
           contract_end_date?: string | null
-          contract_periods?: Json
+          contract_periods?: NonNullable<Json>
           contract_start_date?: string | null
           created_at?: string
           created_by?: string
@@ -277,9 +280,9 @@ export type Database = {
           is_under_90days?: boolean
           notes?: string | null
           participant_file_path?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           participation_rate?: number | null
-          phases?: Json
+          phases?: NonNullable<Json>
           project_name?: string
           service_overview?: string | null
           service_types?: string[]
@@ -304,6 +307,7 @@ export type Database = {
           technician_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           company: string
           created_at?: string
@@ -341,7 +345,7 @@ export type Database = {
           company_share_rate: string | null
           contract_amount: number | null
           contract_end_date: string | null
-          contract_periods: Json
+          contract_periods: NonNullable<Json>
           contract_start_date: string | null
           created_at: string
           created_by: string
@@ -351,7 +355,7 @@ export type Database = {
           is_private: boolean
           notes: string | null
           participant_file_path: string | null
-          participants: Json
+          participants: NonNullable<Json>
           performance_amount: number | null
           project_name: string
           role: string | null
@@ -363,13 +367,14 @@ export type Database = {
           technician_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cert_pdf_path?: string | null
           client?: string | null
           company_share_rate?: string | null
           contract_amount?: number | null
           contract_end_date?: string | null
-          contract_periods?: Json
+          contract_periods?: NonNullable<Json>
           contract_start_date?: string | null
           created_at?: string
           created_by: string
@@ -379,7 +384,7 @@ export type Database = {
           is_private?: boolean
           notes?: string | null
           participant_file_path?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           performance_amount?: number | null
           project_name: string
           role?: string | null
@@ -397,7 +402,7 @@ export type Database = {
           company_share_rate?: string | null
           contract_amount?: number | null
           contract_end_date?: string | null
-          contract_periods?: Json
+          contract_periods?: NonNullable<Json>
           contract_start_date?: string | null
           created_at?: string
           created_by?: string
@@ -407,7 +412,7 @@ export type Database = {
           is_private?: boolean
           notes?: string | null
           participant_file_path?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           performance_amount?: number | null
           project_name?: string
           role?: string | null
@@ -425,10 +430,10 @@ export type Database = {
         Row: {
           address: string | null
           birth_date: string | null
-          certifications: Json
+          certifications: NonNullable<Json>
           created_at: string
           created_by: string
-          educations: Json
+          educations: NonNullable<Json>
           grade_eval: string | null
           grade_kepa: string | null
           id: string
@@ -436,13 +441,14 @@ export type Database = {
           technician_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           birth_date?: string | null
-          certifications?: Json
+          certifications?: NonNullable<Json>
           created_at?: string
           created_by: string
-          educations?: Json
+          educations?: NonNullable<Json>
           grade_eval?: string | null
           grade_kepa?: string | null
           id?: string
@@ -453,10 +459,10 @@ export type Database = {
         Update: {
           address?: string | null
           birth_date?: string | null
-          certifications?: Json
+          certifications?: NonNullable<Json>
           created_at?: string
           created_by?: string
-          educations?: Json
+          educations?: NonNullable<Json>
           grade_eval?: string | null
           grade_kepa?: string | null
           id?: string
@@ -470,39 +476,40 @@ export type Database = {
         Row: {
           announcement_date: string | null
           client: string | null
-          companies: Json
+          companies: NonNullable<Json>
           created_at: string
           created_by: string
           id: string
           notes: string | null
-          options: Json
-          personnel: Json
+          options: NonNullable<Json>
+          personnel: NonNullable<Json>
           project_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           announcement_date?: string | null
           client?: string | null
-          companies?: Json
+          companies?: NonNullable<Json>
           created_at?: string
           created_by: string
           id?: string
           notes?: string | null
-          options?: Json
-          personnel?: Json
+          options?: NonNullable<Json>
+          personnel?: NonNullable<Json>
           project_name: string
           updated_at?: string
         }
         Update: {
           announcement_date?: string | null
           client?: string | null
-          companies?: Json
+          companies?: NonNullable<Json>
           created_at?: string
           created_by?: string
           id?: string
           notes?: string | null
-          options?: Json
-          personnel?: Json
+          options?: NonNullable<Json>
+          personnel?: NonNullable<Json>
           project_name?: string
           updated_at?: string
         }
@@ -522,6 +529,7 @@ export type Database = {
           title: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number | null
           attachment_path?: string | null
@@ -566,6 +574,7 @@ export type Database = {
           technician_name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           certificate_path?: string | null
           completed_date?: string | null
@@ -606,6 +615,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -644,6 +654,7 @@ export type Database = {
           xlsx_path: string | null
           year: string
         }
+        ComputedFields: never
         Insert: {
           client: string
           cover_thumb?: string | null
@@ -700,21 +711,22 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string
-          criteria: Json
+          criteria: NonNullable<Json>
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
-          criteria?: Json
+          criteria?: NonNullable<Json>
           id?: string
           updated_at?: string
         }
         Update: {
           created_at?: string
           created_by?: string
-          criteria?: Json
+          criteria?: NonNullable<Json>
           id?: string
           updated_at?: string
         }
@@ -726,7 +738,7 @@ export type Database = {
           company: string | null
           created_at: string
           dashboard_bg_path: string | null
-          dashboard_bg_tf: Json
+          dashboard_bg_tf: NonNullable<Json>
           display_name: string | null
           id: string
           position: string | null
@@ -735,12 +747,13 @@ export type Database = {
           theme_sidebar: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved?: boolean
           company?: string | null
           created_at?: string
           dashboard_bg_path?: string | null
-          dashboard_bg_tf?: Json
+          dashboard_bg_tf?: NonNullable<Json>
           display_name?: string | null
           id: string
           position?: string | null
@@ -754,7 +767,7 @@ export type Database = {
           company?: string | null
           created_at?: string
           dashboard_bg_path?: string | null
-          dashboard_bg_tf?: Json
+          dashboard_bg_tf?: NonNullable<Json>
           display_name?: string | null
           id?: string
           position?: string | null
@@ -793,6 +806,7 @@ export type Database = {
           start_date: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           announcement_date?: string | null
           cert_pdf_path?: string | null
@@ -854,7 +868,7 @@ export type Database = {
           absolute_period_days: number | null
           agreement_date: string | null
           agreement_pdf_path: string | null
-          amendments: Json
+          amendments: NonNullable<Json>
           client: string | null
           contract_amount: number | null
           contract_amount_change_date: string | null
@@ -878,7 +892,7 @@ export type Database = {
           notes: string | null
           original_contract_pdf_path: string | null
           participant_list_pdf_path: string | null
-          participants: Json
+          participants: NonNullable<Json>
           participation_rate: number | null
           project_name: string
           project_status: string
@@ -886,16 +900,17 @@ export type Database = {
           suspension_date: string | null
           suspension_pdf_path: string | null
           suspension_reason: string | null
-          suspensions: Json
-          technician_documents: Json
+          suspensions: NonNullable<Json>
+          technician_documents: NonNullable<Json>
           technician_name: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           absolute_period_days?: number | null
           agreement_date?: string | null
           agreement_pdf_path?: string | null
-          amendments?: Json
+          amendments?: NonNullable<Json>
           client?: string | null
           contract_amount?: number | null
           contract_amount_change_date?: string | null
@@ -919,7 +934,7 @@ export type Database = {
           notes?: string | null
           original_contract_pdf_path?: string | null
           participant_list_pdf_path?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           participation_rate?: number | null
           project_name: string
           project_status?: string
@@ -927,8 +942,8 @@ export type Database = {
           suspension_date?: string | null
           suspension_pdf_path?: string | null
           suspension_reason?: string | null
-          suspensions?: Json
-          technician_documents?: Json
+          suspensions?: NonNullable<Json>
+          technician_documents?: NonNullable<Json>
           technician_name?: string | null
           updated_at?: string
         }
@@ -936,7 +951,7 @@ export type Database = {
           absolute_period_days?: number | null
           agreement_date?: string | null
           agreement_pdf_path?: string | null
-          amendments?: Json
+          amendments?: NonNullable<Json>
           client?: string | null
           contract_amount?: number | null
           contract_amount_change_date?: string | null
@@ -960,7 +975,7 @@ export type Database = {
           notes?: string | null
           original_contract_pdf_path?: string | null
           participant_list_pdf_path?: string | null
-          participants?: Json
+          participants?: NonNullable<Json>
           participation_rate?: number | null
           project_name?: string
           project_status?: string
@@ -968,8 +983,8 @@ export type Database = {
           suspension_date?: string | null
           suspension_pdf_path?: string | null
           suspension_reason?: string | null
-          suspensions?: Json
-          technician_documents?: Json
+          suspensions?: NonNullable<Json>
+          technician_documents?: NonNullable<Json>
           technician_name?: string | null
           updated_at?: string
         }
@@ -993,6 +1008,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           birth_date?: string | null
           calc_standard?: string
@@ -1038,6 +1054,7 @@ export type Database = {
           login_email: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by: string
@@ -1071,6 +1088,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
