@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareFinancialOrder, financialExcelFields, matchFinancialProjects, parseFinancialCertificate } from "@/lib/financial-certificate";
+import { compareFinancialOrder, financialSaveEntries, financialExcelFields, matchFinancialProjects, parseFinancialCertificate } from "@/lib/financial-certificate";
 import type { PdfLine } from "@/lib/participant-pdf";
 
 const line = (page: number, y: number, items: [string, number][]): PdfLine => ({ page, y, items: items.map(([str, x]) => ({ str, x, w: str.length * 5 })) });
@@ -14,6 +14,12 @@ describe("금융거래확인원", () => {
     const result = parseFinancialCertificate([headers(1), ...block(1, 396, "두번째 사업"), headers(0), ...block(0, 396, "첫번째 사업")]);
     expect(result.map(e => e.project)).toEqual(["첫번째 사업", "두번째 사업"]);
     expect(result[0]).toMatchObject({ order: 0, page: 1, start: "2022-12-16", end: "2030-07-11", issued: "2026-12-14" });
+  });
+  it("PDF에만 있는 사업도 발주처·보증일을 저장하며 기존 사업 ID를 만들지 않는다", () => {
+    const entries = parseFinancialCertificate([headers(0), ...block(0, 396, "PDF 전용 사업")]);
+    expect(entries[0].client).toBe("발주처");
+    const saved = financialSaveEntries(matchFinancialProjects([], entries));
+    expect(saved).toEqual([{ id: null, ord: 0, project: "PDF 전용 사업", client: "발주처", start_date: "2022-12-16", end_date: "2030-07-11", issue_date: "2026-12-14" }]);
   });
   it("두 줄 용역명을 이어 붙이고 발주처는 사업명에 포함하지 않는다", () => {
     const result = parseFinancialCertificate([headers(0), ...block(0, 396, "환경영향평가 용역(기후"), line(0, 364, [["변화영향평가 포함)", 550]])]);

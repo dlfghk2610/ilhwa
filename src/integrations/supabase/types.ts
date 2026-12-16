@@ -186,6 +186,25 @@ export type Database = {
           },
         ]
       }
+      overlap_financial_documents: {
+        Row: {
+          pdf_only_entries: NonNullable<Json>
+          pdf_path: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          pdf_only_entries?: NonNullable<Json>
+          pdf_path: string
+          user_id: string
+        }
+        Update: {
+          pdf_only_entries?: NonNullable<Json>
+          pdf_path?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       performance_records: {
         Row: {
           announcement_date: string | null

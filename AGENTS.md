@@ -13,3 +13,5 @@
 - Order career entries by certificate PDF through the shared career-pdf-order module (form-aware block parsing for 건설기술인협회/환경영향평가협회, matched by start date + name similarity, unmatched entries inserted by date without a page) and store 책임정도 in career_entries.responsibility, so order, page and role stay consistent across upload, re-match and export.
 
 - Keep financial-certificate management in Overlaps with a financial prop; parse/match in the shared financial-certificate module and persist metadata atomically through an invoker RPC so original overlap behavior and ownership remain unchanged.
+
+- Persist PDF-only financial-certificate entries in the owner-scoped overlap_financial_documents document, rendering virtual read-only rows only in the financial view so they never become overlap projects.

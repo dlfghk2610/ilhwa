@@ -1,6 +1,6 @@
 import type { PdfLine } from "./participant-pdf";
 
-export type Guarantee = { project: string; order: number; page: number; start: string; end: string; issued: string };
+export type Guarantee = { project: string; client: string; order: number; page: number; start: string; end: string; issued: string };
 const norm = (s: string) => s.normalize("NFKC").replace(/[^가-힣a-zA-Z0-9]/g, "").toLowerCase();
 const dates = (s: string) => [...s.matchAll(/(\d{4})\s*[.\-/]\s*(\d{1,2})\s*[.\-/]\s*(\d{1,2})/g)].map(m => `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`);
 
@@ -24,7 +24,8 @@ export function parseFinancialCertificate(lines: PdfLine[]): Guarantee[] {
       const project = block.filter(l => l.y <= periodLine.y + 12).flatMap(l => l.items.filter(i => i.x >= boundary).map(i => i.str)).join("").trim();
       if (!project || ds.length < 2) return;
       const issued = dates(ls[at].items.map(i => i.str).join(" "))[0] || "";
-      out.push({ project, order: out.length, page: page + 1, start: ds[0], end: ds[1], issued });
+      const client = block.filter(l => l.y > periodLine.y + 12).flatMap(l => l.items.filter(i => i.x >= boundary).map(i => i.str)).join("").trim();
+      out.push({ project, client, order: out.length, page: page + 1, start: ds[0], end: ds[1], issued });
     });
   }
   return out;
@@ -62,4 +63,11 @@ export function compareFinancialOrder(a: { financial_pdf_order?: number | null; 
 
 export function financialExcelFields(r: { guarantee_start_date?: string | null; guarantee_end_date?: string | null; guarantee_issue_date?: string | null }) {
   return { 계약보증시작일: r.guarantee_start_date || "", 계약보증종료일: r.guarantee_end_date || "", 보증발급일: r.guarantee_issue_date || "" };
+}
+
+export function financialSaveEntries(result: ReturnType<typeof matchFinancialProjects>) {
+  return [
+    ...result.matches.map(({ row, entry }) => ({ id: row.id, ord: entry.order, start_date: entry.start, end_date: entry.end, issue_date: entry.issued || null })),
+    ...result.unmatched.map(e => ({ id: null, ord: e.order, project: e.project, client: e.client, start_date: e.start, end_date: e.end, issue_date: e.issued || null })),
+  ];
 }

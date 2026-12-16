@@ -52,6 +52,7 @@ type Suspension = {
 
 type OverlapRow = {
   id: string;
+  pdf_only?: boolean;
   financial_pdf_order?: number | null;
   guarantee_start_date?: string | null;
   guarantee_end_date?: string | null;
@@ -223,12 +224,13 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
 
   const load = async () => {
     setLoading(true);
-    const [{ data, error }, techRes] = await Promise.all([
+    const [{ data, error }, techRes, financialRes] = await Promise.all([
       (supabase as any).from("technician_overlaps").select("*").order("created_at", { ascending: false }),
       (supabase as any).from("technicians").select("id, name, specialty, status, selected_association").order("name"),
+      financial ? supabase.from("overlap_financial_documents").select("pdf_path,pdf_only_entries").maybeSingle() : Promise.resolve({ data: null, error: null }),
     ]);
     if (error) toast.error(error.message);
-    else setRows((data || []).map((r: any) => {
+    else setRows([...(data || []).map((r: any) => {
       let amendments: Amendment[] = Array.isArray(r.amendments) ? r.amendments : [];
       let suspensions: Suspension[] = Array.isArray(r.suspensions) ? r.suspensions : [];
       // back-compat: legacy single fields -> arrays (only when no array data exists yet)
@@ -253,7 +255,8 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
         }];
       }
       return { ...r, participants: Array.isArray(r.participants) ? r.participants : [], amendments, suspensions, technician_documents: normalizeTechDocs(r.technician_documents) };
-    }));
+    }), ...((financialRes.data?.pdf_only_entries as any[]) || []).map(e => ({ ...emptyForm(), id: `pdf-only-${e.ord}`, pdf_only: true, project_name: e.project, client: e.client, financial_pdf_order: e.ord, guarantee_start_date: e.start_date, guarantee_end_date: e.end_date, financial_pdf_path: financialRes.data.pdf_path }))]);
+    if (financialRes.error) toast.error("금융거래확인원 내역을 불러오지 못했습니다");
     if (!techRes.error) setTechnicians(techRes.data || []);
     setLoading(false);
   };
@@ -968,6 +971,7 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
   const exportOverlapExcel = () => {
     if (sortedForExport.length === 0) { toast.error("내보낼 데이터가 없습니다"); return; }
     const data = sortedForExport.map((r, i) => {
+      if (r.pdf_only) return { 연번: i + 1, 사업명: r.project_name, 계약보증시작일: r.guarantee_start_date || "", 계약보증종료일: r.guarantee_end_date || "", 발주처: r.client || "" };
       const info = remainInfo(r);
       const o = overlapAmount(r);
       const eEnd = effectiveEndDate(r);
@@ -1079,7 +1083,7 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
             <Button size="sm" onClick={openCreate}><Plus className="mr-1 h-4 w-4" />등록</Button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            {financial && <FinancialCertificateUpload rows={rows} onSaved={load} />}
+            {financial && <FinancialCertificateUpload rows={rows.filter(r => !r.pdf_only)} onSaved={load} />}
             {financial && rows.some(r => r.financial_pdf_path) && <Button size="sm" variant="outline" onClick={async () => { const path = rows.find(r => r.financial_pdf_path)?.financial_pdf_path; if (!path) return; const { data, error } = await supabase.storage.from("overlap-documents").download(path); if (error || !data) { toast.error("다운로드 실패"); return; } const url = URL.createObjectURL(data); const a = document.createElement("a"); a.href = url; a.download = "금융거래확인원.pdf"; a.click(); URL.revokeObjectURL(url); }}><Download className="mr-1 h-4 w-4" />첨부 PDF</Button>}
             <div className="flex items-center gap-2 mr-2">
               <Checkbox id="printseq" checked={printSeq} onCheckedChange={(v) => setPrintSeq(!!v)} />
@@ -1170,6 +1174,7 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
                   <TableRow><TableCell colSpan={financial ? 15 : 13} className="text-center py-12 text-muted-foreground">데이터가 없습니다.</TableCell></TableRow>
 
                 ) : filtered.map((r, rowIndex) => {
+                  if (r.pdf_only) return <TableRow key={r.id} className="bg-green-100 text-green-950 hover:bg-green-100 dark:bg-green-950 dark:text-green-100"><TableCell /><TableCell>{rowIndex + 1}</TableCell><TableCell className="font-medium whitespace-normal">{r.project_name}</TableCell><TableCell className="whitespace-nowrap">{fmtDateCell(r.guarantee_start_date)} ~<br/>{fmtDateCell(r.guarantee_end_date)}</TableCell><TableCell className="whitespace-normal">{r.client || "-"}</TableCell><TableCell colSpan={10} /></TableRow>;
                   const info = remainInfo(r);
                   const o = overlapAmount(r);
                   const remainText = info.agreed || info.suspendedLong ? "-" : (info.days === null ? "-" : info.days.toLocaleString() + "일");
@@ -1229,6 +1234,7 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
           ) : filtered.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground text-sm">데이터가 없습니다.</div>
           ) : filtered.map((r, rowIndex) => {
+            if (r.pdf_only) return <div key={r.id} className="border rounded-md bg-green-100 text-green-950 dark:bg-green-950 dark:text-green-100 p-3 space-y-1"><div className="font-medium">{rowIndex + 1}. {r.project_name}</div><div className="text-xs">계약보증일 {fmtDateCell(r.guarantee_start_date)} ~ {fmtDateCell(r.guarantee_end_date)}</div><div className="text-xs">발주처 {r.client || "-"}</div></div>;
             const info = remainInfo(r);
             const o = overlapAmount(r);
             const remainText = info.agreed || info.suspendedLong ? "-" : (info.days === null ? "-" : info.days.toLocaleString() + "일");

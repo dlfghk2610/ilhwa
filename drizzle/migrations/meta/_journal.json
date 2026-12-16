@@ -64,6 +64,13 @@
       "when": 1797316685281,
       "tag": "0008_overlap_financial_certificate",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797381921810,
+      "tag": "0009_financial_certificate_pdf_only",
+      "breakpoints": true
     }
   ]
 }
