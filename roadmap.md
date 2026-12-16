@@ -7,5 +7,5 @@
 
 - [x] Career certificate order/page accuracy + 책임정도 column (table, Excel import/export).
 
-- [ ] 금융거래확인원 하위메뉴, PDF 순서·계약보증일 저장 및 화면/엑셀 반영.
-- [ ] 첨부 PDF 파싱 테스트와 실제 업로드·엑셀 확인.
+- [x] 금융거래확인원 하위메뉴, PDF 순서·계약보증일 저장 및 화면/엑셀 반영.
+- [x] 첨부 PDF 파싱 테스트와 실제 업로드·엑셀 확인.

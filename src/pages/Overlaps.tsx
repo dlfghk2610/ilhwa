@@ -1141,7 +1141,7 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
         {/* Desktop table */}
         <Card className="shadow-card overflow-hidden hidden md:block">
           <div className="overflow-x-auto">
-            <Table className="text-[10px] lg:text-[11px] xl:text-xs [&_th]:px-1.5 [&_th]:py-2 [&_td]:px-1.5 [&_td]:py-1.5 [&_th]:h-auto">
+            <Table className={`${financial ? "min-w-[1150px] " : ""}text-[10px] lg:text-[11px] xl:text-xs [&_th]:px-1.5 [&_th]:py-2 [&_td]:px-1.5 [&_td]:py-1.5 [&_th]:h-auto`}>
               <TableHeader>
                 <TableRow className="bg-muted/50">
                   <TableHead className="w-[32px]">
