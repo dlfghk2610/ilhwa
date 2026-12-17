@@ -15,3 +15,5 @@
 - Keep financial-certificate management in Overlaps with a financial prop; parse/match in the shared financial-certificate module and persist metadata atomically through an invoker RPC so original overlap behavior and ownership remain unchanged.
 
 - Persist PDF-only financial-certificate entries in the owner-scoped overlap_financial_documents document, rendering virtual read-only rows only in the financial view so they never become overlap projects.
+
+- Enforce approval and temporary-account expiry through the self-scoped is_account_active RPC and restrictive business-data policies; privileged temporary-account actions authenticate an active administrator before creating a privileged client, so browser checks cannot bypass access withdrawal.

@@ -79,7 +79,6 @@ export default function Auth() {
         await supabase.auth.signOut();
         setSubmitting(false);
         toast.error("사용기한이 지난 임시 계정입니다. 관리자에게 문의해주세요.");
-        supabase.functions.invoke("admin-temp-accounts", { body: { action: "cleanup" } });
         return;
       }
       if (!prof?.approved) {
@@ -122,7 +121,7 @@ export default function Auth() {
     if (signUpData?.user) {
       await supabase.from("profiles").update({ company: companyName }).eq("id", signUpData.user.id);
     }
-    // 승인 여부 확인 (관리자/첫 가입자는 자동 승인)
+    // 신규 가입자는 관리자 승인 후 사용할 수 있습니다
     let approved = false;
     if (signUpData?.user) {
       const { data: prof } = await supabase.from("profiles").select("approved").eq("id", signUpData.user.id).maybeSingle();
