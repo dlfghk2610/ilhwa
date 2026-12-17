@@ -189,32 +189,75 @@ const lev = (a: string, b: string, max: number) => {
   return prev[b.length];
 };
 
-/** 사업명과 가장 가까운 구간 (띄어쓰기 무시, 오타·추가 글자 최대 2자 허용) */
-function exactSpan(line: Line, t: string): Box[] | null {
-  const its = line.items;
+type Segment = { line: Line; items: any[]; x: number; right: number; h: number };
+type Span = { boxes: Box[]; text: string; distance: number };
+
+/** 같은 줄의 다른 표 칸은 분리하고, 같은 칸에서 줄바꿈된 글자만 연결한다. */
+function projectSpans(lines: Line[], target: string, row: Row): Span[] {
+  const segments: Segment[] = [];
+  for (const line of lines) {
+    const ordered = [...line.items].sort((a, b) => a.transform[4] - b.transform[4]);
+    let items: any[] = [];
+    const flush = () => {
+      if (!items.length) return;
+      segments.push({ line, items, x: items[0].transform[4],
+        right: Math.max(...items.map((it) => it.transform[4] + it.width)),
+        h: Math.max(...items.map((it) => it.height || Math.abs(it.transform[3]) || 9)) });
+      items = [];
+    };
+    for (const it of ordered) {
+      const prev = items[items.length - 1];
+      if (prev && it.transform[4] - (prev.transform[4] + prev.width) > (prev.height || Math.abs(prev.transform[3]) || 9) * 1.2) flush();
+      items.push(it);
+    }
+    flush();
+  }
+  segments.sort((a, b) => a.line.page - b.line.page || b.line.y - a.line.y || a.x - b.x);
+  const spans: Span[] = [];
   const MAX = 2;
-  let best: { d: number; b: Box[] } | null = null;
-  for (let i = 0; i < its.length; i++) {
-    let s = "";
-    for (let j = i; j < its.length; j++) {
-      if (j > i) {
-        const prev = its[j - 1];
-        const gap = its[j].transform[4] - (prev.transform[4] + prev.width);
-        if (gap > (prev.height || Math.abs(prev.transform[3]) || 9) * 1.2) break;
-      }
-      s += ws(its[j].str);
-      if (s.length > t.length + MAX) break;
-      if (s.length < t.length - MAX) continue;
-      const d = lev(s, t, MAX);
-      if (d <= MAX && (!best || d < best.d)) best = { d, b: its.slice(i, j + 1).map((it) => itemBox(line, it)) };
+  for (const origin of segments) {
+    const nextSegments = (current: Segment) => {
+      const candidates = segments.filter((next) => {
+        const dy = current.line.y - next.line.y;
+        if (next.line.page !== origin.line.page || dy < 3 || dy > Math.max(current.h, next.h) * 2.5 + 3) return false;
+        const overlap = Math.min(origin.right, next.right) - Math.max(origin.x, next.x);
+        return Math.abs(origin.x - next.x) <= Math.max(origin.h, next.h) * 1.5 ||
+          overlap >= Math.min(origin.right - origin.x, next.right - next.x) * 0.6;
+      });
+      // 중간 줄을 건너뛰어 다른 사업과 붙이지 않는다.
+      const nearest = Math.max(...candidates.map((next) => next.line.y));
+      return candidates.filter((next) => Math.abs(next.line.y - nearest) < 3 &&
+        (!row.start || !lineDates(next.line).some((d) => d !== row.start && d !== row.end)));
+    };
+    for (let start = 0; start < origin.items.length; start++) {
+      const visit = (segment: Segment, offset: number, text: string, boxes: Box[], depth: number) => {
+        for (let j = offset; j < segment.items.length; j++) {
+          const it = segment.items[j];
+          text += ws(it.str);
+          boxes = [...boxes, itemBox(segment.line, it)];
+          if (text.length > target.length + MAX) return;
+          if (text.length >= target.length - MAX) {
+            const distance = lev(text, target, MAX);
+            const ph = phaseOf(target), actualPhase = phaseOf(text);
+            if (distance <= MAX && !(ph && actualPhase && ph !== actualPhase)) spans.push({ boxes, text, distance });
+          }
+        }
+        if (depth >= 6 || text.length >= target.length + MAX) return;
+        // 事業名の先頭との一致を保ち、無関係な列や事業への探索を打ち切る。
+        const prefixMatch = Array.from({ length: MAX * 2 + 1 }, (_, i) => text.length - MAX + i)
+          .some((len) => len > 0 && len <= target.length && lev(text, target.slice(0, len), MAX) <= MAX);
+        if (!prefixMatch) return;
+        for (const next of nextSegments(segment)) visit(next, 0, text, boxes, depth + 1);
+      };
+      visit(origin, start, "", [], 1);
     }
   }
-  return best ? best.b : null;
+  return spans.sort((a, b) => a.distance - b.distance);
 }
 
 export type Hit = { boxes: Box[]; key: string; row: number };
 
-/** 착수일 줄 바로 위/같은 줄에서 사업명이 정확히 일치하는 곳 — 엑셀 1행당 최대 1곳 */
+/** 착수일 주변의 같은 표 칸에서 사업명(여러 줄 포함)을 찾는다 — 엑셀 1행당 최대 1곳 */
 export function matchRows(lines: Line[], rows: Row[]): Hit[] {
   const byPage = new Map<number, Line[]>();
   lines.forEach((l) => { if (!byPage.has(l.page)) byPage.set(l.page, []); byPage.get(l.page)!.push(l); });
@@ -224,13 +267,9 @@ export function matchRows(lines: Line[], rows: Row[]): Hit[] {
     const t = ws(r.project);
     if (t.length < 2) continue;
     const tryLines = (cands: Line[]) => {
-      for (const l of cands) {
-        const b = exactSpan(l, t);
-        if (!b) continue;
-        const txt = l.items.map((i: any) => i.str).join("");
-        const ph = phaseOf(t), sp = phaseOf(txt);
-        if (ph && sp && ph !== sp) continue; // 1차·2차는 다른 사업
-        const key = `${l.page}|${Math.round(l.y)}|${Math.round(b[0].x)}`;
+      for (const span of projectSpans(cands, t, r)) {
+        const b = span.boxes;
+        const key = `${b[0].page}|${Math.round(b[0].y)}|${Math.round(b[0].x)}`;
         if (used.has(key)) continue;
         used.add(key); hits.push({ boxes: b, key, row: ri }); return true;
       }
@@ -241,7 +280,11 @@ export function matchRows(lines: Line[], rows: Row[]): Hit[] {
         if (!hasDate(dl, r.start)) continue;
         // 준공일까지 확인 (같은 줄 또는 바로 아래)
         if (r.end && !byPage.get(dl.page)!.some((l) => (l === dl || (l.y < dl.y + 2 && dl.y - l.y < 45)) && hasDate(l, r.end))) continue;
-        const cand = byPage.get(dl.page)!.filter((l) => l.y - dl.y > -2 && l.y - dl.y < 24).sort((a, b) => a.y - b.y);
+        const pageLines = byPage.get(dl.page)!;
+        const boundaries = pageLines.filter((l) => lineDates(l).some((d) => d !== r.start && d !== r.end));
+        const cand = pageLines.filter((l) => l.y - dl.y > -32 && l.y - dl.y < 85 &&
+          !boundaries.some((other) => other !== l && other.y > Math.min(l.y, dl.y) && other.y < Math.max(l.y, dl.y)) &&
+          !lineDates(l).some((d) => d !== r.start && d !== r.end)).sort((a, b) => a.y - b.y);
         if (tryLines(cand)) break;
       }
     } else tryLines(lines);
