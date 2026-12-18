@@ -243,7 +243,7 @@ function projectSpans(lines: Line[], target: string, row: Row): Span[] {
           }
         }
         if (depth >= 6 || text.length >= target.length + MAX) return;
-        // 事業名の先頭との一致を保ち、無関係な列や事業への探索を打ち切る。
+        // 사업명 앞부분과 일치할 때만 이어서 탐색해 다른 칸이나 사업과 합치지 않는다.
         const prefixMatch = Array.from({ length: MAX * 2 + 1 }, (_, i) => text.length - MAX + i)
           .some((len) => len > 0 && len <= target.length && lev(text, target.slice(0, len), MAX) <= MAX);
         if (!prefixMatch) return;
