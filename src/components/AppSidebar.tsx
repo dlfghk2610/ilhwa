@@ -14,6 +14,7 @@ import { useAuth } from "@/hooks/useAuth";
 
 const ICONS: Record<string, any> = {
   "/": LayoutDashboard, "/bids": FileText, "/performances": Award, "/careers": Briefcase,
+  "/overlaps/availability-order": FileText,
   "/overlaps/financial-certificate": FileText,
   "/career-highlight": Highlighter, "/personal-history": UserCog, "/overlaps": Layers,
   "/pq-educations": GraduationCap, "/similar-services": Building2, "/pq-dev-records": FlaskConical,

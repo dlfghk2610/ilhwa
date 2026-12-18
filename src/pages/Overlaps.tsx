@@ -1,3 +1,6 @@
+import { AvailabilityOrderControls } from "@/components/AvailabilityOrderControls";
+import { orderedProjects, moveProjectOrder, projectSequence } from "@/lib/availability-order";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FinancialCertificateUpload } from "@/components/FinancialCertificateUpload";
 import { compareFinancialOrder, financialExcelFields } from "@/lib/financial-certificate";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -167,7 +170,7 @@ const emptyForm = (): Omit<OverlapRow, "id"> => ({
   lh_mgmt_contract_amount: null, lh_mgmt_end_date: "", lh_mgmt_end_text: null,
 });
 
-export default function Overlaps({ financial = false }: { financial?: boolean }) {
+export default function Overlaps({ financial = false, availability = false }: { financial?: boolean; availability?: boolean }) {
   const { user } = useAuth();
   const [rows, setRows] = useState<OverlapRow[]>([]);
   const [technicians, setTechnicians] = useState<{ id: string; name: string; specialty: string | null; status: string; selected_association: string }[]>([]);
@@ -179,6 +182,28 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
   const [unit, setUnit] = useState<Unit>("won");
   const [useAbsolute, setUseAbsolute] = useState(false);
   const [selectedTech, setSelectedTech] = useState<string>("__all__");
+  const queryClient = useQueryClient();
+  const [orderBusy, setOrderBusy] = useState(false);
+  const orderKey = ["overlap-order", user?.id, selectedTech];
+  const orderQuery = useQuery({
+    queryKey: orderKey, enabled: availability && !!user,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("overlap_order_documents").select("project_ids,pdf_path")
+        .eq("user_id", user!.id).eq("technician_name", selectedTech).maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+  const orderIds = orderQuery.data?.project_ids || [];
+  const orderReady = !availability || (!orderQuery.isPending && !orderQuery.isError);
+  const saveOrder = async (ids: string[], path?: string) => {
+    if (!user || !orderReady || selectedTech === "__all__") throw new Error("기술자를 선택하고 순서를 불러온 뒤 저장해 주세요");
+    const { error } = await supabase.from("overlap_order_documents").upsert({ user_id: user.id, technician_name: selectedTech,
+      project_ids: ids, pdf_path: path === undefined ? orderQuery.data?.pdf_path || null : path });
+    if (error) throw error;
+    await queryClient.invalidateQueries({ queryKey: orderKey });
+  };
+
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [printSeq, setPrintSeq] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
@@ -506,12 +531,13 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
       activeParticipants.some((p) => (p.name || "") === selectedTech);
     return matchSearch && matchTech;
   }).sort((a, b) => {
+    if (availability) return orderedProjects([a, b], orderIds)[0].id === a.id ? -1 : 1;
     if (financial) return compareFinancialOrder(a, b);
     // 착수일자 오름차순 정렬 (없는 건 뒤로)
     const sa = a.start_date || "9999-99-99";
     const sb = b.start_date || "9999-99-99";
     return sa.localeCompare(sb);
-  }), [rows, search, selectedTech, announcementDate, sheet, financial]);
+  }), [rows, search, selectedTech, announcementDate, sheet, financial, availability, orderIds]);
 
 
   // 공고일 기준 준공일 경과 여부 (과업중지/협의완료/텍스트형 준공일은 경고 제외)
@@ -870,8 +896,27 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
   };
 
   const sortedForExport = useMemo(() => {
-    return financial ? [...filtered] : [...filtered].sort((a, b) => (a.start_date || "").localeCompare(b.start_date || ""));
-  }, [filtered, financial]);
+    return financial || availability ? [...filtered] : [...filtered].sort((a, b) => (a.start_date || "").localeCompare(b.start_date || ""));
+  }, [filtered, financial, availability]);
+
+  const orderedIds = orderedProjects(rows.filter(r => !r.pdf_only && (selectedTech === "__all__" || r.participants.some(p => p.name === selectedTech))), orderIds).map(r => r.id);
+  const visibleIds = filtered.map(r => r.id);
+  const changeOrder = async (id: string, position: number) => {
+    setOrderBusy(true);
+    try {
+      // Move within the visible sheet/filter while preserving all hidden projects' positions.
+      const moved = moveProjectOrder(visibleIds, id, position);
+      let index = 0;
+      const visibleSet = new Set(visibleIds);
+      await saveOrder(orderedIds.map(x => visibleSet.has(x) ? moved[index++] : x));
+      toast.success("순번을 저장했습니다");
+    } catch (e: any) { toast.error(e.message || "순번 저장 실패"); }
+    finally { setOrderBusy(false); }
+  };
+  const renderOrderInput = (r: OverlapRow, index: number) => <Input key={`${selectedTech}-${r.id}-${index}`} type="number" min={1} max={filtered.length}
+    aria-label={`${r.project_name} 순번`} defaultValue={index + 1} disabled={orderBusy || !orderReady || selectedTech === "__all__"}
+    className="w-16 h-8 text-xs" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+    onBlur={e => { if (Number(e.target.value) !== index + 1) { void changeOrder(r.id, Number(e.target.value)); e.target.value = String(index + 1); } }} />;
 
   const sortedForPdf = useMemo(
     () => sortedForExport.filter((r) => !pdfExcludedIds.has(r.id)),
@@ -887,6 +932,7 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
   const toggleAllPdf = () => setPdfExcludedIds(allPdfChecked ? new Set(filtered.map((r) => r.id)) : new Set());
 
   const mergeProofPdfs = async (includeParticipantList: boolean) => {
+    if (!orderReady) { toast.error("순서를 불러온 뒤 다시 시도해 주세요"); return; }
     setDownloadingPdf(true);
     try {
       const { StandardFonts, rgb } = await import("pdf-lib");
@@ -929,7 +975,7 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
         const ordered = orderProjectPdfPaths(paths, techDocs, includeParticipantList ? r.participant_list_pdf_path : null);
         paths.splice(0, paths.length, ...ordered);
         if (paths.length === 0) continue;
-        seq += 1;
+        seq = availability ? projectSequence(visibleIds, r.id) : seq + 1;
         let isFirstPageOfProject = true;
         for (const p of paths) {
           const bytes = await fetchPdfBytes(p);
@@ -969,6 +1015,7 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
   };
 
   const exportOverlapExcel = () => {
+    if (!orderReady) { toast.error("순서를 불러온 뒤 다시 시도해 주세요"); return; }
     if (sortedForExport.length === 0) { toast.error("내보낼 데이터가 없습니다"); return; }
     const data = sortedForExport.map((r, i) => {
       if (r.pdf_only) return { 연번: i + 1, 사업명: r.project_name, 계약보증시작일: r.guarantee_start_date || "", 계약보증종료일: r.guarantee_end_date || "", 발주처: r.client || "" };
@@ -999,13 +1046,13 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
       };
     });
     const tech = selectedTech !== "__all__" ? `_${selectedTech}` : "";
-    exportToExcel(data, `${financial ? "금융거래확인원" : "업무중첩도"}${tech}`);
+    exportToExcel(data, `${financial ? "금융거래확인원" : availability ? "여유도순서변경" : "업무중첩도"}${tech}`);
   };
 
 
 
   return (
-    <AppLayout title={financial ? "금융거래확인원" : "PQ 기술자별 업무중첩도 관리"}>
+    <AppLayout title={financial ? "금융거래확인원" : availability ? "여유도순서변경" : "PQ 기술자별 업무중첩도 관리"}>
       <Tabs defaultValue="projects" className="space-y-4">
         <TabsList>
           <TabsTrigger value="projects">사업명 입력</TabsTrigger>
@@ -1083,19 +1130,22 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
             <Button size="sm" onClick={openCreate}><Plus className="mr-1 h-4 w-4" />등록</Button>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
+            {availability && selectedTech !== "__all__" && orderReady && <AvailabilityOrderControls key={selectedTech} rows={orderedProjects(rows.filter(r => !r.pdf_only && r.participants.some(p => p.name === selectedTech)), orderIds)} scope={selectedTech} pdfPath={orderQuery.data?.pdf_path || null} onSave={saveOrder} />}
+            {availability && <span className="text-xs text-muted-foreground">{selectedTech === "__all__" ? "기술자를 선택하면 증빙 PDF 첨부와 순번 수정이 가능합니다." : "순번을 입력한 뒤 Enter 또는 다른 칸을 누르면 저장됩니다. 화면·엑셀·PDF 병합에 같은 순서가 적용됩니다."}</span>}
+            {availability && orderQuery.isError && <Button variant="outline" size="sm" onClick={() => orderQuery.refetch()}>순서 다시 불러오기</Button>}
             {financial && <FinancialCertificateUpload rows={rows.filter(r => !r.pdf_only)} onSaved={load} />}
             {financial && rows.some(r => r.financial_pdf_path) && <Button size="sm" variant="outline" onClick={async () => { const path = rows.find(r => r.financial_pdf_path)?.financial_pdf_path; if (!path) return; const { data, error } = await supabase.storage.from("overlap-documents").download(path); if (error || !data) { toast.error("다운로드 실패"); return; } const url = URL.createObjectURL(data); const a = document.createElement("a"); a.href = url; a.download = "금융거래확인원.pdf"; a.click(); URL.revokeObjectURL(url); }}><Download className="mr-1 h-4 w-4" />첨부 PDF</Button>}
             <div className="flex items-center gap-2 mr-2">
               <Checkbox id="printseq" checked={printSeq} onCheckedChange={(v) => setPrintSeq(!!v)} />
-              <Label htmlFor="printseq" className="text-sm cursor-pointer whitespace-nowrap">{financial ? "PDF 병합시 연번 표시(PDF 사업순서)" : "PDF 병합시 연번 표시(착수일 오름차순, 첫장 좌측상단)"}</Label>
+              <Label htmlFor="printseq" className="text-sm cursor-pointer whitespace-nowrap">{availability ? "PDF 병합시 연번 표시(현재 순번)" : financial ? "PDF 병합시 연번 표시(PDF 사업순서)" : "PDF 병합시 연번 표시(착수일 오름차순, 첫장 좌측상단)"}</Label>
             </div>
-            <Button size="sm" variant="outline" onClick={exportOverlapExcel}>
+            <Button size="sm" variant="outline" onClick={exportOverlapExcel} disabled={!orderReady}>
               <FileDown className="h-4 w-4 mr-1" />엑셀 추출
             </Button>
-            <Button size="sm" variant="outline" onClick={() => mergeProofPdfs(false)} disabled={downloadingPdf}>
+            <Button size="sm" variant="outline" onClick={() => mergeProofPdfs(false)} disabled={downloadingPdf || !orderReady}>
               {downloadingPdf ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}증빙PDF 병합
             </Button>
-            <Button size="sm" variant="outline" onClick={() => mergeProofPdfs(true)} disabled={downloadingPdf}>
+            <Button size="sm" variant="outline" onClick={() => mergeProofPdfs(true)} disabled={downloadingPdf || !orderReady}>
               {downloadingPdf ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}증빙+참여자명단 PDF
             </Button>
           </div>
@@ -1145,13 +1195,13 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
         {/* Desktop table */}
         <Card className="shadow-card overflow-hidden hidden md:block">
           <div className="overflow-x-auto">
-            <Table className={`${financial ? "min-w-[1150px] " : ""}text-[10px] lg:text-[11px] xl:text-xs [&_th]:px-1.5 [&_th]:py-2 [&_td]:px-1.5 [&_td]:py-1.5 [&_th]:h-auto`}>
+            <Table className={`${(financial || availability) ? "min-w-[1150px] " : ""}text-[10px] lg:text-[11px] xl:text-xs [&_th]:px-1.5 [&_th]:py-2 [&_td]:px-1.5 [&_td]:py-1.5 [&_th]:h-auto`}>
               <TableHeader>
                 <TableRow className="bg-muted/50">
                   <TableHead className="w-[32px]">
                     <Checkbox checked={allPdfChecked} onCheckedChange={() => toggleAllPdf()} aria-label="전체 선택" />
                   </TableHead>
-                  {financial && <TableHead className="w-[36px]">순서</TableHead>}
+                  {(financial || availability) && <TableHead className="w-[70px]">순번</TableHead>}
                   <TableHead className="w-[120px] lg:w-[150px] xl:w-[180px]">사업명</TableHead>
                   {financial && <TableHead className="min-w-[150px]">계약보증일<br/><span className="text-muted-foreground font-normal">시작일 ~ 종료일 / 발급일</span></TableHead>}
                   <TableHead className="w-[80px] lg:w-[100px] xl:w-[120px]">발주처</TableHead>
@@ -1169,9 +1219,9 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
               </TableHeader>
               <TableBody>
                 {loading ? (
-                  <TableRow><TableCell colSpan={financial ? 15 : 13} className="text-center py-12"><Loader2 className="h-5 w-5 animate-spin inline text-primary" /></TableCell></TableRow>
+                  <TableRow><TableCell colSpan={financial ? 15 : availability ? 14 : 13} className="text-center py-12"><Loader2 className="h-5 w-5 animate-spin inline text-primary" /></TableCell></TableRow>
                 ) : filtered.length === 0 ? (
-                  <TableRow><TableCell colSpan={financial ? 15 : 13} className="text-center py-12 text-muted-foreground">데이터가 없습니다.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={financial ? 15 : availability ? 14 : 13} className="text-center py-12 text-muted-foreground">데이터가 없습니다.</TableCell></TableRow>
 
                 ) : filtered.map((r, rowIndex) => {
                   if (r.pdf_only) return <TableRow key={r.id} className="bg-green-100 text-green-950 hover:bg-green-100 dark:bg-green-950 dark:text-green-100"><TableCell /><TableCell>{rowIndex + 1}</TableCell><TableCell className="font-medium whitespace-normal">{r.project_name}</TableCell><TableCell className="whitespace-nowrap">{fmtDateCell(r.guarantee_start_date)} ~<br/>{fmtDateCell(r.guarantee_end_date)}</TableCell><TableCell className="whitespace-normal">{r.client || "-"}</TableCell><TableCell colSpan={10} /></TableRow>;
@@ -1191,7 +1241,7 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
                     <TableCell className="align-top" onClick={(e) => e.stopPropagation()}>
                       <Checkbox checked={!pdfExcludedIds.has(r.id)} onCheckedChange={() => togglePdfInclude(r.id)} aria-label="PDF 병합 포함" />
                     </TableCell>
-                    {financial && <TableCell className="align-top">{rowIndex + 1}</TableCell>}
+                    {(financial || availability) && <TableCell className="align-top" onClick={e => e.stopPropagation()}>{availability ? renderOrderInput(r, rowIndex) : rowIndex + 1}</TableCell>}
                     <TableCell className="font-medium break-words whitespace-normal align-top"><span className="line-clamp-3">{r.project_name}</span>{financial && r.financial_pdf_order == null && <span className="text-muted-foreground text-[10px]">PDF 미등록</span>}</TableCell>
                     {financial && <TableCell className="align-top whitespace-nowrap">{r.guarantee_start_date ? <><div>{fmtDateCell(r.guarantee_start_date)} ~</div><div>{fmtDateCell(r.guarantee_end_date)}</div><div className="text-muted-foreground">발급 {fmtDateCell(r.guarantee_issue_date)}</div></> : "-"}</TableCell>}
                     <TableCell className="break-words whitespace-normal align-top"><span className="line-clamp-3">{r.client || "-"}</span></TableCell>
@@ -1250,10 +1300,11 @@ export default function Overlaps({ financial = false }: { financial?: boolean })
                   <div className="pl-3 pt-3.5">
                     <Checkbox checked={!pdfExcludedIds.has(r.id)} onCheckedChange={() => togglePdfInclude(r.id)} aria-label="PDF 병합 포함" />
                   </div>
+                {availability && <div className="pl-2 pt-3">{renderOrderInput(r, rowIndex)}</div>}
                 <button type="button" onClick={() => toggleExpand(r.id)} className="w-full flex items-start gap-2 p-3 text-left">
                   {isOpen ? <ChevronDown className="h-4 w-4 mt-0.5 shrink-0" /> : <ChevronRight className="h-4 w-4 mt-0.5 shrink-0" />}
                   <div className="min-w-0 flex-1">
-                    <div className="font-medium break-words">{financial && `${rowIndex + 1}. `}{r.project_name}</div>
+                    <div className="font-medium break-words">{(financial || availability) && `${rowIndex + 1}. `}{r.project_name}</div>
                     {financial && <div className="mt-1 text-xs text-muted-foreground">계약보증일 {r.guarantee_start_date ? `${fmtDateCell(r.guarantee_start_date)} ~ ${fmtDateCell(r.guarantee_end_date)}` : "- (PDF 미등록)"}<br/>발급일 {fmtDateCell(r.guarantee_issue_date)}</div>}
                     <div className="mt-1 text-xs">
                       <span className="text-muted-foreground">중복금액 </span>

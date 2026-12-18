@@ -205,6 +205,36 @@ export type Database = {
         }
         Relationships: []
       }
+      overlap_order_documents: {
+        Row: {
+          pdf_path: string | null
+          project_ids: string[]
+          technician_name: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          pdf_path?: string | null
+          project_ids?: string[]
+          technician_name: string
+          user_id: string
+        }
+        Update: {
+          pdf_path?: string | null
+          project_ids?: string[]
+          technician_name?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "overlap_order_documents_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       performance_records: {
         Row: {
           announcement_date: string | null

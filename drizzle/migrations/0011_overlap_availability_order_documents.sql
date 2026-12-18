@@ -1,0 +1,5 @@
+CREATE TABLE public.overlap_order_documents(user_id uuid NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE, technician_name text NOT NULL CHECK(length(technician_name) BETWEEN 1 AND 200), project_ids uuid[] NOT NULL DEFAULT '{}' CHECK(cardinality(project_ids)<=5000), pdf_path text, PRIMARY KEY(user_id,technician_name), CONSTRAINT overlap_order_pdf_owner CHECK(pdf_path IS NULL OR split_part(pdf_path,'/',1)=user_id::text));
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.overlap_order_documents TO authenticated;
+GRANT ALL ON public.overlap_order_documents TO service_role;
+ALTER TABLE public.overlap_order_documents ENABLE ROW LEVEL SECURITY;
+CREATE POLICY overlap_order_owner ON public.overlap_order_documents FOR ALL TO authenticated USING(user_id=(SELECT auth.uid()) AND (SELECT public.is_account_active())) WITH CHECK(user_id=(SELECT auth.uid()) AND (SELECT public.is_account_active()));

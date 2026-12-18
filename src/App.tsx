@@ -40,6 +40,7 @@ const App = () => (
           <Route path="/careers" element={<ProtectedRoute><Careers /></ProtectedRoute>} />
           <Route path="/personal-history" element={<ProtectedRoute><PersonalHistory /></ProtectedRoute>} />
           <Route path="/overlaps" element={<ProtectedRoute><Overlaps key="overlaps" /></ProtectedRoute>} />
+          <Route path="/overlaps/availability-order" element={<ProtectedRoute><Overlaps key="availability" availability /></ProtectedRoute>} />
           <Route path="/overlaps/financial-certificate" element={<ProtectedRoute><Overlaps key="financial" financial /></ProtectedRoute>} />
           <Route path="/similar-services" element={<ProtectedRoute><SimilarServices /></ProtectedRoute>} />
           <Route path="/performance-database" element={<ProtectedRoute><PerformanceDatabase /></ProtectedRoute>} />

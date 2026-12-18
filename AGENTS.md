@@ -17,3 +17,5 @@
 - Persist PDF-only financial-certificate entries in the owner-scoped overlap_financial_documents document, rendering virtual read-only rows only in the financial view so they never become overlap projects.
 
 - Enforce approval and temporary-account expiry through the self-scoped is_account_active RPC and restrictive business-data policies; privileged temporary-account actions authenticate an active administrator before creating a privileged client, so browser checks cannot bypass access withdrawal.
+
+- Keep availability-order management in the shared Overlaps page with an availability prop; store owner/technician-scoped order documents separately and feed the same ordered rows to the screen, Excel and both PDF merge flows, so base overlap and financial order remain unchanged.

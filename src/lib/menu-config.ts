@@ -10,6 +10,7 @@ export const DEFAULT_MENU: MenuDef[] = [
   { url: "/career-highlight", title: "경력증명서 형광펜 표시", parent: "/careers" },
   { url: "/personal-history", title: "PQ 기술자 이력사항" },
   { url: "/overlaps", title: "PQ 기술자 업무중첩도" },
+  { url: "/overlaps/availability-order", title: "여유도순서변경", parent: "/overlaps" },
   { url: "/overlaps/financial-certificate", title: "금융거래확인원", parent: "/overlaps" },
   { url: "/pq-educations", title: "PQ 기술자 교육현황" },
   { url: "/similar-services", title: "PQ 유사용역 (회사실적)" },
