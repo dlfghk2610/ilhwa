@@ -1,6 +1,9 @@
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Overlaps from "@/pages/Overlaps";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+const renderOverlaps = () => render(<QueryClientProvider client={new QueryClient()}><Overlaps /></QueryClientProvider>);
 
 const db = vi.hoisted(() => ({ records: [] as Record<string, unknown>[], update: vi.fn() }));
 vi.mock("@/components/AppLayout", () => ({ AppLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -32,7 +35,7 @@ describe("업무중복도 하단 사업 이동", () => {
   });
 
   it("마지막 사업을 관리 버튼으로 준공으로 이동하고 다시 진행중으로 이동한다", async () => {
-    render(<Overlaps />);
+    renderOverlaps();
     fireEvent.click(await screen.findByRole("button", { name: "사업 59 준공으로 이동" }));
     await waitFor(() => expect(db.update).toHaveBeenCalledWith({ project_status: "준공" }, "project-59"));
     expect(screen.queryByRole("button", { name: "사업 59 준공으로 이동" })).not.toBeInTheDocument();
@@ -42,7 +45,7 @@ describe("업무중복도 하단 사업 이동", () => {
   }, 30000);
 
   it("마지막 사업을 준공 탭에 놓으면 해당 사업만 이동한다", async () => {
-    render(<Overlaps />);
+    renderOverlaps();
     const move = await screen.findByRole("button", { name: "사업 59 준공으로 이동" });
     const row = move.closest("tr");
     if (!row) throw new Error("사업 행이 없습니다");

@@ -13,7 +13,8 @@ export function parseAvailabilityOrder(lines: PdfLine[]): AvailabilityEntry[] {
     const markers = ls.flatMap(l => l.items.filter(i => i.x >= 50 && i.x < 80 && /^\d{1,4}$/.test(i.str.trim())).map(i => ({ y: l.y, number: Number(i.str) })));
     for (const marker of markers) {
       const project = ls.filter(l => l.y >= marker.y + 12 && l.y <= marker.y + 34)
-        .flatMap(l => [...l.items].sort((a, b) => a.x - b.x).filter(i => i.x >= 185 && i.x < 335).map(i => i.str)).join("").trim();
+        .flatMap(l => l.items.filter(i => i.x >= 185 && i.x < 335).map(i => ({ ...i, y: i.y ?? l.y })))
+        .sort((a, b) => Math.abs(a.y - b.y) < 2 ? a.x - b.x : b.y - a.y).map(i => i.str).join("").trim();
       if (project.length >= 4) out.push({ order: out.length + 1, project, page: page + 1 });
     }
   }
@@ -39,7 +40,7 @@ export function orderedProjects<T extends OrderProject>(rows: T[], ids: string[]
   return [...rows].sort((a, b) => (ranks.get(a.id) ?? Infinity) - (ranks.get(b.id) ?? Infinity) || defaultOrder(a, b));
 }
 
-/** 順番の入力は挿入移動。重複番号を残さない。 */
+/** 입력한 위치로 삽입 이동해 중복 순번을 남기지 않는다. */
 export function moveProjectOrder(ids: string[], id: string, position: number): string[] {
   if (!ids.includes(id) || !Number.isInteger(position) || position < 1 || position > ids.length) throw new Error(`순번은 1~${ids.length} 사이의 정수로 입력해 주세요`);
   const next = ids.filter(x => x !== id);

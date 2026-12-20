@@ -3,7 +3,7 @@
  * 표 머리글(성명/역할/참여기간 등)의 가로 위치로 칸을 나누고, 머리글이 없으면 등록된 기술자 이름으로 찾는다.
  */
 
-export type PdfTextItem = { x: number; w: number; str: string };
+export type PdfTextItem = { x: number; w: number; str: string; y?: number };
 export type PdfLine = { page: number; y: number; items: PdfTextItem[] };
 export type ParsedParticipant = { name: string; role?: string; start_date: string; end_date: string };
 
@@ -320,7 +320,7 @@ export async function extractPdfLines(bytes: ArrayBuffer): Promise<PdfLine[]> {
     for (const it of tc.items as any[]) {
       if (typeof it.str !== "string" || !it.str.trim()) continue;
       const y = it.transform[5];
-      const item = { x: it.transform[4], w: it.width || 0, str: it.str };
+      const item = { x: it.transform[4], y, w: it.width || 0, str: it.str };
       const l = pageLines.find((l) => Math.abs(l.y - y) < 4);
       if (l) l.items.push(item); else pageLines.push({ page: pi - 1, y, items: [item] });
     }

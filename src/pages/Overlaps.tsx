@@ -932,7 +932,7 @@ export default function Overlaps({ financial = false, availability = false }: { 
   const toggleAllPdf = () => setPdfExcludedIds(allPdfChecked ? new Set(filtered.map((r) => r.id)) : new Set());
 
   const mergeProofPdfs = async (includeParticipantList: boolean) => {
-    if (!orderReady) { toast.error("순서를 불러온 뒤 다시 시도해 주세요"); return; }
+    if (!orderReady || orderBusy) { toast.error("순서를 불러오거나 저장한 뒤 다시 시도해 주세요"); return; }
     setDownloadingPdf(true);
     try {
       const { StandardFonts, rgb } = await import("pdf-lib");
@@ -1015,7 +1015,7 @@ export default function Overlaps({ financial = false, availability = false }: { 
   };
 
   const exportOverlapExcel = () => {
-    if (!orderReady) { toast.error("순서를 불러온 뒤 다시 시도해 주세요"); return; }
+    if (!orderReady || orderBusy) { toast.error("순서를 불러오거나 저장한 뒤 다시 시도해 주세요"); return; }
     if (sortedForExport.length === 0) { toast.error("내보낼 데이터가 없습니다"); return; }
     const data = sortedForExport.map((r, i) => {
       if (r.pdf_only) return { 연번: i + 1, 사업명: r.project_name, 계약보증시작일: r.guarantee_start_date || "", 계약보증종료일: r.guarantee_end_date || "", 발주처: r.client || "" };
@@ -1139,13 +1139,13 @@ export default function Overlaps({ financial = false, availability = false }: { 
               <Checkbox id="printseq" checked={printSeq} onCheckedChange={(v) => setPrintSeq(!!v)} />
               <Label htmlFor="printseq" className="text-sm cursor-pointer whitespace-nowrap">{availability ? "PDF 병합시 연번 표시(현재 순번)" : financial ? "PDF 병합시 연번 표시(PDF 사업순서)" : "PDF 병합시 연번 표시(착수일 오름차순, 첫장 좌측상단)"}</Label>
             </div>
-            <Button size="sm" variant="outline" onClick={exportOverlapExcel} disabled={!orderReady}>
+            <Button size="sm" variant="outline" onClick={exportOverlapExcel} disabled={!orderReady || orderBusy}>
               <FileDown className="h-4 w-4 mr-1" />엑셀 추출
             </Button>
-            <Button size="sm" variant="outline" onClick={() => mergeProofPdfs(false)} disabled={downloadingPdf || !orderReady}>
+            <Button size="sm" variant="outline" onClick={() => mergeProofPdfs(false)} disabled={downloadingPdf || !orderReady || orderBusy}>
               {downloadingPdf ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}증빙PDF 병합
             </Button>
-            <Button size="sm" variant="outline" onClick={() => mergeProofPdfs(true)} disabled={downloadingPdf || !orderReady}>
+            <Button size="sm" variant="outline" onClick={() => mergeProofPdfs(true)} disabled={downloadingPdf || !orderReady || orderBusy}>
               {downloadingPdf ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}증빙+참여자명단 PDF
             </Button>
           </div>
