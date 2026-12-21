@@ -12,7 +12,11 @@ export async function findNameMarks(bytes: ArrayBuffer, name: string): Promise<N
   if (!target) return [];
   const marks: NameMark[] = [];
   try {
-    const pdf = await (pdfjsLib as any).getDocument({ data: new Uint8Array(bytes.slice(0)) }).promise;
+    const pdf = await (pdfjsLib as any).getDocument({
+      data: new Uint8Array(bytes.slice(0)),
+      cMapUrl: `${import.meta.env.BASE_URL}cmaps/`,
+      cMapPacked: true,
+    }).promise;
     for (let pi = 1; pi <= pdf.numPages; pi++) {
       const page = await pdf.getPage(pi);
       const tc = await page.getTextContent();

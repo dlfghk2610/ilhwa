@@ -2,8 +2,9 @@ import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Overlaps from "@/pages/Overlaps";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 
-const renderOverlaps = () => render(<QueryClientProvider client={new QueryClient()}><Overlaps /></QueryClientProvider>);
+const renderOverlaps = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><Overlaps /></QueryClientProvider></MemoryRouter>);
 
 const db = vi.hoisted(() => ({ records: [] as Record<string, unknown>[], update: vi.fn() }));
 vi.mock("@/components/AppLayout", () => ({ AppLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
