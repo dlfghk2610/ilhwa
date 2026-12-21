@@ -179,6 +179,7 @@ export default function Overlaps({ financial = false, availability = false }: { 
   const [loading, setLoading] = useState(true);
   const [pdfExcludedIds, setPdfExcludedIds] = useState<Set<string>>(new Set());
   const [techPickerOpen, setTechPickerOpen] = useState(false);
+  const [financialTechSearch, setFinancialTechSearch] = useState("");
   const [search, setSearch] = useState("");
   const [announcementDate, setAnnouncementDate] = useState("");
   const [unit, setUnit] = useState<Unit>("won");
@@ -1118,12 +1119,27 @@ export default function Overlaps({ financial = false, availability = false }: { 
               <Popover open={techPickerOpen} onOpenChange={setTechPickerOpen}>
                 <PopoverTrigger asChild>
                   <Button variant="outline" size="sm" className="w-[160px] justify-between font-normal">
-                    <span className="truncate">{financial ? selectedTechs.length ? selectedTechs.join(", ") : "기술자 선택 (복수)" : selectedTech === "__all__" ? "전체" : selectedTech}</span>
+                    <span className="truncate">{financial ? selectedTechs.length ? `기술자 ${selectedTechs.length}명 선택` : "기술자 선택 (복수)" : selectedTech === "__all__" ? "전체" : selectedTech}</span>
                     <ChevronDown className="h-4 w-4 opacity-50 shrink-0" />
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-[220px] p-0" align="start">
-                  <Command>
+                  {financial ? <div className="p-2 space-y-2">
+                    <Input aria-label="체크할 기술자 이름 검색" placeholder="기술자 이름 검색..." value={financialTechSearch} onChange={e => setFinancialTechSearch(e.target.value)} />
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="ghost" onClick={() => selectFinancialTechs([...new Set(technicians.map(t => t.name))])}>모두 선택</Button>
+                      <Button size="sm" variant="ghost" onClick={() => selectFinancialTechs([])}>선택 해제</Button>
+                    </div>
+                    <div className="max-h-[300px] overflow-y-auto space-y-1">
+                      {technicians.filter(t => t.name.includes(financialTechSearch.trim())).map(t => <label key={t.id} className="flex items-center gap-2 rounded-sm px-2 py-2 cursor-pointer hover:bg-accent">
+                        <Checkbox aria-label={`${t.name} 선택`} checked={selectedTechs.includes(t.name)} onCheckedChange={checked => selectFinancialTechs(checked ? [...new Set([...selectedTechs, t.name])] : selectedTechs.filter(name => name !== t.name))} />
+                        <span className="text-sm">{t.name}</span>
+                      </label>)}
+                      {!technicians.some(t => t.name.includes(financialTechSearch.trim())) && <p className="text-sm text-muted-foreground text-center py-2">결과 없음</p>}
+                    </div>
+                    <p className="text-xs text-muted-foreground">여러 이름을 함께 체크할 수 있습니다.</p>
+                    <Button size="sm" className="w-full" onClick={() => setTechPickerOpen(false)}>선택 완료</Button>
+                  </div> : <Command>
                     <CommandInput placeholder="기술자 이름 검색..." />
                     <CommandList>
                       <CommandEmpty>결과 없음</CommandEmpty>
@@ -1138,7 +1154,7 @@ export default function Overlaps({ financial = false, availability = false }: { 
                         ))}
                       </CommandGroup>
                     </CommandList>
-                  </Command>
+                  </Command>}
                 </PopoverContent>
               </Popover>
             </div>
@@ -1150,6 +1166,7 @@ export default function Overlaps({ financial = false, availability = false }: { 
             {availability && <span className="text-xs text-muted-foreground">{selectedTech === "__all__" ? "기술자를 선택하면 증빙 PDF 첨부와 순번 수정이 가능합니다." : "순번을 입력한 뒤 Enter 또는 다른 칸을 누르면 저장됩니다. 화면·엑셀·PDF 병합에 같은 순서가 적용됩니다."}</span>}
             {availability && orderQuery.isError && <Button variant="outline" size="sm" onClick={() => orderQuery.refetch()}>순서 다시 불러오기</Button>}
             {financial && <FinancialCertificateUpload rows={rows.filter(r => !r.pdf_only)} onSaved={load} />}
+            {financial && selectedTechs.length > 0 && <span className="text-sm">선택 기술자: {selectedTechs.join(", ")}</span>}
             {financial && <span className="text-xs text-muted-foreground">기술자 복수 선택 · 사업 목록 유지 · 명단 PDF 이름 왼쪽 체크 · 엑셀 기술자별 Y(참여)/N(3개월 이상 중지·협의완료)/공란(미참여). 공고일 미입력 시 오늘 기준.</span>}
             {financial && rows.some(r => r.financial_pdf_path) && <Button size="sm" variant="outline" onClick={async () => { const path = rows.find(r => r.financial_pdf_path)?.financial_pdf_path; if (!path) return; const { data, error } = await supabase.storage.from("overlap-documents").download(path); if (error || !data) { toast.error("다운로드 실패"); return; } const url = URL.createObjectURL(data); const a = document.createElement("a"); a.href = url; a.download = "금융거래확인원.pdf"; a.click(); URL.revokeObjectURL(url); }}><Download className="mr-1 h-4 w-4" />첨부 PDF</Button>}
             <div className="flex items-center gap-2 mr-2">

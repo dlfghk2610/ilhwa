@@ -4,7 +4,7 @@ import Overlaps from "@/pages/Overlaps";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 
-const renderOverlaps = () => render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><Overlaps /></QueryClientProvider></MemoryRouter>);
+const renderOverlaps = (financial = false) => render(<MemoryRouter><QueryClientProvider client={new QueryClient()}><Overlaps financial={financial} /></QueryClientProvider></MemoryRouter>);
 
 const db = vi.hoisted(() => ({ records: [] as Record<string, unknown>[], update: vi.fn() }));
 vi.mock("@/components/AppLayout", () => ({ AppLayout: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -14,7 +14,10 @@ vi.mock("@/lib/pdf-name-mark", () => ({ findNameMarks: vi.fn(), drawCheckMark: v
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     from: (table: string) => ({
-      select: () => ({ order: async () => ({ data: table === "technician_overlaps" ? db.records : [], error: null }) }),
+      select: () => ({
+        order: async () => ({ data: table === "technician_overlaps" ? db.records : table === "technicians" ? [{ id: "tech-1", name: "김만호" }, { id: "tech-2", name: "이기술" }] : [], error: null }),
+        maybeSingle: async () => ({ data: null, error: null }),
+      }),
       update: (values: Record<string, unknown>) => ({ eq: async (_key: string, id: string) => {
         db.update(values, id);
         db.records = db.records.map(row => row.id === id ? { ...row, ...values } : row);
@@ -60,4 +63,20 @@ describe("업무중복도 하단 사업 이동", () => {
     fireEvent.click(target);
     expect(await screen.findByRole("button", { name: "사업 59 진행중으로 이동" })).toBeInTheDocument();
   }, 30000);
+
+  it("금융거래확인원에서 여러 이름을 함께 체크하고 한 명만 해제한다", async () => {
+    db.records = [];
+    renderOverlaps(true);
+    fireEvent.click(await screen.findByRole("button", { name: "기술자 선택 (복수)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "김만호 선택" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "이기술 선택" }));
+    expect(screen.getByRole("checkbox", { name: "김만호 선택" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "이기술 선택" })).toBeChecked();
+    fireEvent.click(screen.getByRole("checkbox", { name: "김만호 선택" }));
+    expect(screen.getByRole("checkbox", { name: "김만호 선택" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "이기술 선택" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "선택 완료" }));
+    fireEvent.click(screen.getByRole("button", { name: "기술자 1명 선택" }));
+    expect(screen.getByRole("checkbox", { name: "이기술 선택" })).toBeChecked();
+  });
 });
